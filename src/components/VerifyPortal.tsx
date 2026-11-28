@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   FileSearch,
   UploadCloud,
@@ -42,16 +42,15 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   initialHash,
   initialProof,
   initialRedacted,
-  mode = "DEMO",
   onNavigateToTamperLab,
 }) => {
   const [activeMethod, setActiveMethod] = useState<"file" | "camera" | "search">(
-    "file"
+    initialCertId || initialHash || initialProof ? "search" : "file"
   );
   const [isVerifying, setIsVerifying] = useState(false);
   const [verificationResult, setVerificationResult] =
     useState<VerificationResult | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialCertId || initialHash || "");
   const [dragActive, setDragActive] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileSize, setFileSize] = useState<string | null>(null);
@@ -67,46 +66,88 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   const scannerContainerId = "html5qr-code-scanner";
   const scannerRef = useRef<unknown>(null);
 
-  useEffect(() => {
-    if (initialCertId) {
-      setSearchQuery(initialCertId);
-      setActiveMethod("search");
-      handleExecuteVerification({ id: initialCertId });
-    } else if (initialHash) {
-      setSearchQuery(initialHash);
-      setActiveMethod("search");
-      handleExecuteVerification({ hash: initialHash });
+  const handleExecuteVerification = useCallback(
+    async (query: {
+      id?: string;
+      hash?: string;
+      fileHash?: string;
+      extractedText?: string;
+      proof?: string;
+      redacted?: string;
+    }) => {
+      setIsVerifying(true);
+      setVerificationResult(null);
+
+      try {
+        const result = await verifyDocument(query);
+        setVerificationResult(result);
+      } catch (err) {
+        console.error("Verification error:", err);
+        setVerificationResult({
+          status: "NOT_FOUND",
+          message: "An error occurred while querying the official registry.",
+        });
+      } finally {
+        setIsVerifying(false);
+      }
+    },
+    []
+  );
+
+  const stopCameraScanner = useCallback(async () => {
+    if (scannerRef.current) {
+      try {
+        const scanner = scannerRef.current as {
+          stop: () => Promise<void>;
+          clear: () => void;
+        };
+        await scanner.stop();
+        scanner.clear();
+      } catch {
+        // Ignore
+      }
+      scannerRef.current = null;
     }
-  }, [initialCertId, initialHash]);
+    setScannerActive(false);
+  }, []);
+
+  useEffect(() => {
+    if (!initialCertId && !initialHash && !initialProof) return;
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      if (initialCertId) {
+        setSearchQuery(initialCertId);
+      } else if (initialHash) {
+        setSearchQuery(initialHash);
+      }
+      setActiveMethod("search");
+      void handleExecuteVerification({
+        id: initialCertId,
+        hash: initialHash,
+        proof: initialProof,
+        redacted: initialRedacted,
+      });
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    initialCertId,
+    initialHash,
+    initialProof,
+    initialRedacted,
+    handleExecuteVerification,
+  ]);
 
   useEffect(() => {
     return () => {
-      stopCameraScanner();
+      void stopCameraScanner();
     };
-  }, []);
-
-  const handleExecuteVerification = async (query: {
-    id?: string;
-    hash?: string;
-    fileHash?: string;
-    extractedText?: string;
-  }) => {
-    setIsVerifying(true);
-    setVerificationResult(null);
-
-    try {
-      const result = await verifyDocument(query);
-      setVerificationResult(result);
-    } catch (err) {
-      console.error("Verification error:", err);
-      setVerificationResult({
-        status: "NOT_FOUND",
-        message: "An error occurred while querying the official registry.",
-      });
-    } finally {
-      setIsVerifying(false);
-    }
-  };
+  }, [stopCameraScanner]);
 
   const handleManualSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,23 +252,6 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         "Could not access camera. Please check camera permissions or use file upload."
       );
     }
-  };
-
-  const stopCameraScanner = async () => {
-    if (scannerRef.current) {
-      try {
-        const scanner = scannerRef.current as {
-          stop: () => Promise<void>;
-          clear: () => void;
-        };
-        await scanner.stop();
-        scanner.clear();
-      } catch {
-        // Ignore
-      }
-      scannerRef.current = null;
-    }
-    setScannerActive(false);
   };
 
   const copyToClipboard = (text: string) => {
@@ -602,7 +626,9 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                     </span>
                     <p className="text-lg font-bold text-[#0F0F0F] mt-0.5">
                       CGPA:{" "}
-                      {verificationResult.certificate.cgpa.toFixed(2)} / 10.00
+                      {verificationResult.isCgpaRedacted
+                        ? "Redacted (Privacy Mode)"
+                        : `${verificationResult.certificate.cgpa.toFixed(2)} / 10.00`}
                     </p>
                     <span className="text-xs text-[#606060]">
                       {verificationResult.certificate.honors}

@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  FlaskConical,
   CheckCircle,
   XCircle,
   RotateCcw,
@@ -14,18 +13,18 @@ import {
 } from "lucide-react";
 import { canonicalizeCredential, computeDigitalFingerprint } from "@/lib/crypto";
 
-export const TamperLab: React.FC = () => {
-  const authenticBase = {
-    studentName: "Rahul Sharma",
-    studentRoll: "2022-CSE-0482",
-    degree: "Bachelor of Technology in Computer Science & Engineering",
-    graduationYear: 2026,
-    cgpa: 8.85,
-    honors: "First Class with Distinction",
-    universityCode: 1042,
-    universityName: "Haryana State Tech University",
-  };
+const authenticBase = {
+  studentName: "Rahul Sharma",
+  studentRoll: "2022-CSE-0482",
+  degree: "Bachelor of Technology in Computer Science & Engineering",
+  graduationYear: 2026,
+  cgpa: 8.85,
+  honors: "First Class with Distinction",
+  universityCode: 1042,
+  universityName: "Haryana State Tech University",
+};
 
+export const TamperLab: React.FC = () => {
   const [candidateData, setCandidateData] = useState({ ...authenticBase });
   const [authenticHash, setAuthenticHash] = useState<string>("");
   const [candidateHash, setCandidateHash] = useState<string>("");

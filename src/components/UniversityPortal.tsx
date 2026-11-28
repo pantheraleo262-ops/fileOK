@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef } from "react";
 import Papa from "papaparse";
 import {
   Building2,
@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   Lock,
   Layers,
-  Sparkles,
+
   RefreshCw,
   Search,
   Ban,
@@ -21,11 +21,10 @@ import {
   Award,
   Clock,
   Send,
-  Eye,
   CheckCircle,
-  XCircle,
 } from "lucide-react";
-import { Certificate, ExecutionMode, StaffRole, PendingApproval } from "@/types";
+import { Certificate, StaffRole, PendingApproval } from "@/types";
+import type { ExecutionMode } from "@/types";
 import {
   SUPPORTED_UNIVERSITIES,
   getUniversityByCode,
@@ -41,16 +40,12 @@ import { generateCertificatePDF } from "@/lib/pdfGenerator";
 import { canonicalizeCredential, computeDigitalFingerprint } from "@/lib/crypto";
 
 interface UniversityPortalProps {
-  mode: ExecutionMode;
+  mode?: ExecutionMode;
   walletConnected?: boolean;
   walletAddress?: string;
 }
 
-export const UniversityPortal: React.FC<UniversityPortalProps> = ({
-  mode,
-  walletConnected,
-  walletAddress,
-}) => {
+export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
   const [selectedUniCode, setSelectedUniCode] = useState<number>(1042);
   const [staffPassword, setStaffPassword] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -60,7 +55,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
 
   // Two-Person Governance Role (Clerk vs Registrar)
   const [staffRole, setStaffRole] = useState<StaffRole>("REGISTRAR");
-  const [pendingQueue, setPendingQueue] = useState<PendingApproval[]>([]);
+  const [pendingQueue, setPendingQueue] = useState<PendingApproval[]>(() => typeof window !== "undefined" ? getPendingApprovals() : []);
   const [clerkNotice, setClerkNotice] = useState<string | null>(null);
   const [registrarNotice, setRegistrarNotice] = useState<string | null>(null);
   const [isProcessingApproval, setIsProcessingApproval] = useState<string | null>(null);
@@ -93,7 +88,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
       ipfsCid?: string;
     }>
   >([]);
-  const [isParsing, setIsParsing] = useState(false);
   const [isAnchoringBatch, setIsAnchoringBatch] = useState(false);
   const [batchSuccessCerts, setBatchSuccessCerts] = useState<Certificate[]>([]);
   const [batchDownloadProgress, setBatchDownloadProgress] = useState<
@@ -109,10 +103,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
 
   const activeUniversity =
     getUniversityByCode(selectedUniCode) || SUPPORTED_UNIVERSITIES[0];
-
-  useEffect(() => {
-    setPendingQueue(getPendingApprovals());
-  }, []);
 
   const refreshQueue = () => {
     setPendingQueue(getPendingApprovals());
@@ -319,7 +309,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
 
   const handleCSVUpload = (file: File) => {
     setCsvFile(file);
-    setIsParsing(true);
     setBatchSuccessCerts([]);
     setClerkNotice(null);
 
@@ -373,14 +362,11 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
         } catch (e) {
           console.error("Error processing CSV data:", e);
           alert("Error parsing CSV rows. Please ensure valid template headers.");
-        } finally {
-          setIsParsing(false);
         }
       },
       error: (err) => {
         console.error(err);
         alert("Failed to parse CSV file.");
-        setIsParsing(false);
       },
     });
   };
@@ -445,7 +431,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     (c) => c.universityCode === activeUniversity.code
   );
   const activeCount = universityCerts.filter((c) => c.isValid).length;
-  const revokedCount = universityCerts.filter((c) => !c.isValid).length;
 
   const pendingItemsForUni = pendingQueue.filter(
     (q) => q.status === "PENDING" && q.universityCode === activeUniversity.code

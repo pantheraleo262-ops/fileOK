@@ -97,3 +97,36 @@ export interface VerificationResult {
 export type ExecutionMode = "DEMO" | "TESTNET";
 
 export type TabType = "verify" | "student" | "university" | "tamper";
+
+
+export type InstitutionCode = string;
+
+export interface InstitutionConfig {
+  code: string;
+  name: string;
+  shortName: string;
+  universityCode: number;
+  authorized: boolean;
+}
+
+export interface ApiVerifyRequest {
+  id?: string;
+  hash?: string;
+  fileHash?: string;
+  proof?: string;
+  redacted?: string;
+}
+
+export interface ApiVerifyResponse {
+  status: VerificationStatus;
+  certificate?: Certificate;
+  calculatedHash?: string;
+  message: string;
+  isPortableProof?: boolean;
+  isCgpaRedacted?: boolean;
+}
+
+export interface ApiCertificatesResponse {
+  certificates: Certificate[];
+  total: number;
+}

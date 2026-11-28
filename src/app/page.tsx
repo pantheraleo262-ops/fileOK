@@ -1,58 +1,50 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Header } from "@/components/Header";
+import { Navbar } from "@/components/Navbar";
 import { VerifyPortal } from "@/components/VerifyPortal";
 import { StudentHub } from "@/components/StudentHub";
 import { UniversityPortal } from "@/components/UniversityPortal";
-import { TamperLab } from "@/components/TamperLab";
-import { ExecutionMode, TabType } from "@/types";
+import { MiniTamperLab } from "@/components/MiniTamperLab";
+import { ExecutionMode } from "@/types";
 import { connectBrowserWallet } from "@/lib/web3";
+import Link from "next/link";
 import {
+  FileSearch,
+  Upload,
+  Building2,
+  ArrowRight,
+  Zap,
   ShieldCheck,
   CheckCircle2,
+  HelpCircle,
+  X,
 } from "lucide-react";
 
-function AppContent() {
+type ActionType = "verify" | "student" | "institution" | "tamper";
+
+function HomeContent() {
   const searchParams = useSearchParams();
-  const initialTab = (searchParams.get("tab") as TabType) || "verify";
+  const initialAction = (searchParams.get("action") as ActionType) || "verify";
   const initialId = searchParams.get("id") || undefined;
   const initialHash = searchParams.get("hash") || undefined;
   const initialProof = searchParams.get("proof") || undefined;
   const initialRedacted = searchParams.get("redacted") || undefined;
 
-  const [currentTab, setCurrentTab] = useState<TabType>(initialTab);
+  const [currentAction, setCurrentAction] = useState<ActionType>(initialAction);
   const [mode, setMode] = useState<ExecutionMode>("DEMO");
   const [walletConnected, setWalletConnected] = useState(false);
-  const [walletAddress, setWalletAddress] = useState<string | undefined>(
-    undefined
-  );
-  const [activeCertSearch, setActiveCertSearch] = useState<string | undefined>(
-    initialId
-  );
-  const [activeHashSearch, setActiveHashSearch] = useState<string | undefined>(
-    initialHash
-  );
+  const [walletAddress, setWalletAddress] = useState<string | undefined>();
+  const [showGuide, setShowGuide] = useState(() => searchParams.get("guide") === "1");
+  const [guideStep, setGuideStep] = useState<1 | 2 | 3>(1);
 
-  useEffect(() => {
-    if (
-      initialTab &&
-      ["verify", "student", "university", "tamper"].includes(initialTab)
-    ) {
-      setCurrentTab(initialTab);
-    }
-  }, [initialTab]);
-
-  const handleGlobalSearch = (query: string) => {
-    if (query.startsWith("0x")) {
-      setActiveHashSearch(query);
-      setActiveCertSearch(undefined);
-    } else {
-      setActiveCertSearch(query);
-      setActiveHashSearch(undefined);
-    }
-    setCurrentTab("verify");
+  const handleToggleGuide = () => {
+    setShowGuide((prev) => {
+      const next = !prev;
+      if (next) setGuideStep(1);
+      return next;
+    });
   };
 
   const handleConnectWallet = async () => {
@@ -62,124 +54,279 @@ function AppContent() {
       setWalletAddress(address);
     } catch (err) {
       console.error(err);
-      alert(
-        "Could not connect Web3 wallet. If you do not have MetaMask installed, you can freely use Demo Mode with zero setup!"
-      );
+      alert("Could not connect wallet. Use Demo Mode for zero-setup testing!");
     }
   };
 
+  const actionCards = [
+    {
+      key: "verify" as const,
+      icon: FileSearch,
+      title: "Check a File",
+      badge: "Zero Login Required",
+      description: "Drop a certificate, paste an ID, or scan a QR code",
+      color: "emerald",
+    },
+    {
+      key: "student" as const,
+      icon: Upload,
+      title: "My Credentials",
+      badge: "Student / Individual Hub",
+      description: "View, download, and share your verified certificates",
+      color: "blue",
+    },
+    {
+      key: "institution" as const,
+      icon: Building2,
+      title: "Institution Portal",
+      badge: "Access Code Required",
+      description: "Issue credentials, manage approvals, bulk CSV upload",
+      color: "indigo",
+    },
+  ];
+
+  const colorMap: Record<string, { bg: string; bgActive: string; icon: string; border: string; badge: string }> = {
+    emerald: { bg: "bg-emerald-50", bgActive: "bg-emerald-50/60", icon: "text-emerald-600", border: "border-l-emerald-500", badge: "text-emerald-600" },
+    blue: { bg: "bg-blue-50", bgActive: "bg-blue-50/60", icon: "text-blue-600", border: "border-l-blue-500", badge: "text-blue-600" },
+    indigo: { bg: "bg-indigo-50", bgActive: "bg-indigo-50/60", icon: "text-indigo-600", border: "border-l-indigo-500", badge: "text-indigo-600" },
+  };
+
   return (
-    <div className="min-h-screen bg-white text-[#0F0F0F] flex flex-col font-sans selection:bg-[#065FD4] selection:text-white">
-      {/* YouTube Style App Header */}
-      <Header
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+      <Navbar
+        currentAction={currentAction}
+        onSelectAction={setCurrentAction}
         mode={mode}
         onToggleMode={setMode}
         walletConnected={walletConnected}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
-        onGlobalSearch={handleGlobalSearch}
+        showGuide={showGuide}
+        onToggleGuide={handleToggleGuide}
       />
 
-      {/* Main View Port with Soft Ambient Header Glow Wash */}
-      <div className="relative flex-1 flex flex-col">
-        {/* Soft Ambient Header Glow: Ultra-light pastel gradient wash */}
-        <div className="absolute top-0 left-0 right-0 h-48 bg-gradient-to-r from-blue-50/60 via-indigo-50/40 to-emerald-50/50 pointer-events-none opacity-80 blur-xl" />
-
-        <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-          {currentTab === "verify" && (
-            <VerifyPortal
-              initialCertId={activeCertSearch}
-              initialHash={activeHashSearch}
-              initialProof={initialProof}
-              initialRedacted={initialRedacted}
-              mode={mode}
-              onNavigateToTamperLab={() => setCurrentTab("tamper")}
-            />
-          )}
-
-          {currentTab === "student" && <StudentHub />}
-
-          {currentTab === "university" && (
-            <UniversityPortal
-              mode={mode}
-              walletConnected={walletConnected}
-              walletAddress={walletAddress}
-            />
-          )}
-
-          {currentTab === "tamper" && <TamperLab />}
-        </main>
-      </div>
-
-      {/* YouTube / Google Style Light Footer */}
-      <footer className="border-t border-[#E5E5E5] bg-[#F8F9FA] py-10 mt-16 text-xs text-[#606060]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="space-y-2 md:col-span-2">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center justify-center w-6 h-6 rounded-lg bg-[#0F0F0F] text-white">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                </div>
-                <span className="text-sm font-bold text-[#0F0F0F]">
-                  FileOk // Academic Trust Network
-                </span>
+      {showGuide && (
+        <div className="bg-amber-50 border-b border-amber-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm text-amber-900">
+              <HelpCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="font-semibold">First-Time Guide:</span>
+              <div className="flex items-center gap-1.5 text-xs">
+                {([1, 2, 3] as const).map((step) => (
+                  <button
+                    key={step}
+                    type="button"
+                    onClick={() => setGuideStep(step)}
+                    className={`px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                      guideStep === step
+                        ? "bg-amber-600 text-white"
+                        : "bg-white text-amber-800 border border-amber-200 hover:bg-amber-100"
+                    }`}
+                  >
+                    Step {step}
+                  </button>
+                ))}
               </div>
-              <p className="text-xs text-[#606060] max-w-md leading-relaxed">
-                Next-generation academic credential authenticity infrastructure.
-                Empowering universities to anchor verifiable graduates on-chain,
-                and enabling employers to verify diplomas in milliseconds with
-                zero technical friction.
+            </div>
+            <div className="flex items-center gap-2">
+              {guideStep > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setGuideStep((s) => (s === 3 ? 2 : 1))}
+                  className="px-2.5 py-1 text-xs font-medium rounded-lg border border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  Back
+                </button>
+              )}
+              {guideStep < 3 ? (
+                <button
+                  type="button"
+                  onClick={() => setGuideStep((s) => (s === 1 ? 2 : 3))}
+                  className="px-3 py-1 text-xs font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+                >
+                  Next: Step {guideStep + 1}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(false)}
+                  className="px-3 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  Finish Guide
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                aria-label="Close First-Time Guide"
+                className="p-1 rounded-lg text-amber-700 hover:bg-amber-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Hero + Interactive Workspace */}
+      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Column */}
+          <div className={`lg:col-span-5 space-y-6 rounded-2xl transition-all ${
+            showGuide && guideStep === 1 ? "ring-2 ring-amber-400 ring-offset-4 p-3 bg-amber-50/30" : ""
+          }`}>
+            {showGuide && guideStep === 1 && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-start justify-between gap-2">
+                <div>
+                  <span className="font-bold text-amber-700">Step 1 — Pick a Role:</span> Choose{" "}
+                  <strong>Check a File</strong> to verify credentials, <strong>My Credentials</strong> for student downloads, or{" "}
+                  <strong>Institution Portal</strong> to issue records.
+                </div>
+              </div>
+            )}
+            <div>
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#0F172A] leading-tight">
+                Verify Any Credential{" "}
+                <span className="text-emerald-600">in Seconds</span>
+              </h1>
+              <p className="mt-3 text-lg text-[#64748B] leading-relaxed">
+                Zero login. Zero blockchain jargon. Just drop a file or enter an ID.
               </p>
             </div>
 
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#0F0F0F] uppercase tracking-wider block">
-                Zero-Jargon Glossary
-              </span>
-              <ul className="space-y-1.5 text-xs text-[#606060]">
-                <li>
-                  <strong className="text-[#0F0F0F]">Digital Fingerprint:</strong>{" "}
-                  Cryptographic SHA-256 hash
-                </li>
-                <li>
-                  <strong className="text-[#0F0F0F]">Official Registry:</strong>{" "}
-                  Smart Contract Ledger
-                </li>
-                <li>
-                  <strong className="text-[#0F0F0F]">Institutional Signer:</strong>{" "}
-                  Authorized University Key
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#0F0F0F] uppercase tracking-wider block">
-                Ledger Specifications
-              </span>
-              <div className="space-y-1 text-xs text-[#606060] font-mono">
-                <div>Contract: 0x35Fa...009e</div>
-                <div>Network: Arbitrum Sepolia</div>
-                <div>Hash Standard: SHA-256 / Keccak</div>
-                <div className="flex items-center gap-1 text-[#137333] pt-1 font-sans font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Dual Execution Mode Active</span>
-                </div>
-              </div>
+            <div className="space-y-3">
+              {actionCards.map((card) => {
+                const c = colorMap[card.color];
+                const isActive = currentAction === card.key;
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.key}
+                    onClick={() => setCurrentAction(card.key)}
+                    className={`w-full text-left p-4 rounded-xl border transition-all duration-200 cursor-pointer ${
+                      isActive
+                        ? `border-l-4 ${c.border} border-[#E2E8F0] ${c.bgActive} shadow-sm`
+                        : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] hover:shadow-sm"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isActive ? c.bg : c.bg + "/50"}`}>
+                        <Icon className={`w-5 h-5 ${c.icon}`} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#0F172A]">{card.title}</div>
+                        <div className={`text-xs font-medium ${c.badge}`}>{card.badge}</div>
+                        <p className="text-sm text-[#64748B] mt-1">{card.description}</p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="pt-6 border-t border-[#E5E5E5] flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-[#606060]">
-            <div>
-              © {new Date().getFullYear()} FileOk Academic Trust Network. All
-              rights reserved.
+          {/* Right Column — Active Workspace */}
+          <div className="lg:col-span-7 space-y-3">
+            {showGuide && guideStep === 2 && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                <span className="font-bold text-amber-700">Step 2 — Run Verification or Issue:</span> Drop a PDF/JSON certificate, paste a Certificate ID, or load a sample in Demo Mode — no wallet required.
+              </div>
+            )}
+            <div className={`rounded-2xl border shadow-sm bg-white overflow-hidden transition-all ${
+              showGuide && guideStep === 2 ? "border-amber-400 ring-2 ring-amber-400 ring-offset-2" : "border-[#E2E8F0]"
+            }`}>
+              <div className="p-1 sm:p-2">
+                {currentAction === "verify" && (
+                  <VerifyPortal
+                    initialCertId={initialId}
+                    initialHash={initialHash}
+                    initialProof={initialProof}
+                    initialRedacted={initialRedacted}
+                    mode={mode}
+                    onNavigateToTamperLab={() => setCurrentAction("tamper")}
+                  />
+                )}
+                {currentAction === "student" && <StudentHub />}
+                {currentAction === "institution" && (
+                  <UniversityPortal
+                    mode={mode}
+                    walletConnected={walletConnected}
+                    walletAddress={walletAddress}
+                  />
+                )}
+                {currentAction === "tamper" && (
+                  <div className="p-6">
+                    <MiniTamperLab />
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-4">
-              <span>NAAC / AICTE Accredited Standards</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Bento Accent Row */}
+      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+        {showGuide && guideStep === 3 && (
+          <div className="mb-6 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+            <span className="font-bold text-amber-700">Step 3 — Explore Tamper Detection:</span> Edit the CGPA in the Interactive Tamper Lab below to see SHA-256 avalanche effects, or open How It Works.
+          </div>
+        )}
+        <div className="text-center mb-8">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A]">Explore & Understand</h2>
+          <p className="mt-2 text-[#64748B]">See how credential verification works under the hood</p>
+        </div>
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 rounded-2xl transition-all ${
+          showGuide && guideStep === 3 ? "ring-2 ring-amber-400 ring-offset-4 p-2 bg-amber-50/30" : ""
+        }`}>
+          <MiniTamperLab />
+          <Link
+            href="/how-it-works"
+            className="block rounded-2xl border border-[#E2E8F0] bg-gradient-to-br from-indigo-50 via-white to-emerald-50 p-6 hover-lift group"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center">
+                <Zap className="w-5 h-5 text-indigo-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#0F172A]">How It Works</h3>
+                <p className="text-sm text-[#64748B]">Explore the hybrid Web2 + Web3 architecture</p>
+              </div>
+            </div>
+            <p className="text-sm text-[#64748B]">
+              SHA-256 fingerprinting, Merkle trees, smart contracts — explained without the jargon.
+            </p>
+            <span className="mt-4 inline-flex text-sm font-medium text-indigo-600 group-hover:text-indigo-700 items-center gap-1">
+              Explore Architecture <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-[#E2E8F0] bg-white py-10 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-lg bg-emerald-100 flex items-center justify-center">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              </div>
+              <span className="text-sm font-bold text-[#0F172A]">FileOk</span>
+              <span className="text-xs text-[#64748B]">{"// Credential Verification Platform"}</span>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-[#64748B]">
+              <span className="font-mono">Contract: 0x35Fa...009e</span>
               <span>•</span>
-              <span>ISO 27001 Cryptographic Alignment</span>
+              <span>Arbitrum Sepolia</span>
+              <span>•</span>
+              <div className="flex items-center gap-1 text-emerald-600">
+                <CheckCircle2 className="w-3 h-3" />
+                <span>Dual Mode Active</span>
+              </div>
             </div>
+          </div>
+          <div className="mt-4 text-center text-xs text-[#94A3B8]">
+            © {new Date().getFullYear()} FileOk Academic Trust Network. All rights reserved.
           </div>
         </div>
       </footer>
@@ -191,12 +338,12 @@ export default function HomePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-white flex items-center justify-center text-[#606060] text-sm">
-          Loading FileOk Trust Network...
+        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-[#64748B] text-sm">
+          Loading FileOk...
         </div>
       }
     >
-      <AppContent />
+      <HomeContent />
     </Suspense>
   );
 }

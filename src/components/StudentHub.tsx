@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import {
-  GraduationCap,
   Download,
   Share2,
   ExternalLink,
@@ -11,9 +10,7 @@ import {
   Lock,
   ArrowRight,
   LogOut,
-  Sparkles,
   EyeOff,
-  ShieldCheck,
 } from "lucide-react";
 import { Certificate } from "@/types";
 import {
@@ -241,7 +238,21 @@ export const StudentHub: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPrivacyMode((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-150 shadow-2xs ${
+                  isPrivacyMode
+                    ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                    : "bg-[#F2F2F2] hover:bg-[#E5E5E5] text-[#0F0F0F]"
+                }`}
+                title="Hide CGPA in shared verification links"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>{isPrivacyMode ? "CGPA Hidden" : "Hide CGPA"}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleCopyLink}
@@ -327,7 +338,12 @@ export const StudentHub: React.FC = () => {
                 <div className="inline-flex items-center gap-2 mt-2 px-4 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#B06000] text-xs font-semibold">
                   <span>Class of {activeCertificate.graduationYear}</span>
                   <span>•</span>
-                  <span>CGPA: {activeCertificate.cgpa.toFixed(2)} / 10.00</span>
+                  <span>
+                    CGPA:{" "}
+                    {isPrivacyMode
+                      ? "Hidden (Privacy Mode)"
+                      : `${activeCertificate.cgpa.toFixed(2)} / 10.00`}
+                  </span>
                   <span>•</span>
                   <span>{activeCertificate.honors}</span>
                 </div>

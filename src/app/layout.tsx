@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FileOk // Academic Trust Network",
+  title: "FileOk — Credential Verification Platform",
   description:
-    "Decentralized Academic Credential & Multi-University Registry for Instant Degree Verification",
+    "Verify academic credentials instantly. Zero login, zero blockchain jargon. Hybrid Web2/Web3 trust infrastructure.",
 };
 
 export default function RootLayout({
@@ -28,7 +28,7 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-white text-[#0F0F0F]">
+      <body className="min-h-full flex flex-col bg-[#F8FAFC] text-[#0F172A]">
         {children}
       </body>
     </html>

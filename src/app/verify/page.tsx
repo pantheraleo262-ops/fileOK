@@ -2,9 +2,9 @@
 
 import React, { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Header } from "@/components/Header";
+import { Navbar } from "@/components/Navbar";
 import { VerifyPortal } from "@/components/VerifyPortal";
-import { ExecutionMode, TabType } from "@/types";
+import { ExecutionMode } from "@/types";
 import { connectBrowserWallet } from "@/lib/web3";
 import { ShieldCheck, CheckCircle2 } from "lucide-react";
 
@@ -32,30 +32,21 @@ function VerifyPageContent() {
     }
   };
 
-  const handleSelectTab = (tab: TabType) => {
-    router.push(`/?tab=${tab}`);
-  };
-
-  const handleGlobalSearch = (query: string) => {
-    if (query.startsWith("0x")) {
-      router.push(`/?tab=verify&hash=${encodeURIComponent(query)}`);
-    } else {
-      router.push(`/?tab=verify&id=${encodeURIComponent(query)}`);
-    }
+  const handleSelectTab = (action: "verify" | "student" | "institution" | "tamper") => {
+    router.push(`/?action=${action}`);
   };
 
   return (
     <div className="min-h-screen bg-white text-[#0F0F0F] flex flex-col font-sans selection:bg-[#065FD4] selection:text-white">
       {/* Top Header */}
-      <Header
-        currentTab="verify"
-        onSelectTab={handleSelectTab}
+      <Navbar
+        currentAction="verify"
+        onSelectAction={handleSelectTab}
         mode={mode}
         onToggleMode={setMode}
         walletConnected={walletConnected}
         walletAddress={walletAddress}
         onConnectWallet={handleConnectWallet}
-        onGlobalSearch={handleGlobalSearch}
       />
 
       {/* Main View Port */}
@@ -69,7 +60,7 @@ function VerifyPageContent() {
             initialProof={initialProof}
             initialRedacted={initialRedacted}
             mode={mode}
-            onNavigateToTamperLab={() => router.push("/?tab=tamper")}
+            onNavigateToTamperLab={() => router.push("/?action=tamper")}
           />
         </main>
       </div>

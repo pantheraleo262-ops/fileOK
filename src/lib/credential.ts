@@ -1,5 +1,5 @@
 import { Certificate } from "@/types";
-import { canonicalizeCredential, computeDigitalFingerprint } from "./crypto";
+import { computeDigitalFingerprint } from "./crypto";
 
 /**
  * Generates a random cryptographic hex salt.
