@@ -1548,7 +1548,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
                     value={searchManage}
                     onChange={(e) => setSearchManage(e.target.value)}
                     placeholder="Search by student name, roll number, or ID..."
-                    className="w-full pl-10 pr-4 py-2 rounded-full bg-[#F8F9FA] border border-[#CCCCCC] text-xs sm:text-sm text-[#0F0F0F] focus:border-[#065FD4] focus:bg-white outline-none"
+                    className="w-full pl-10 pr-4 py-2 min-h-[44px] rounded-full bg-[#F8F9FA] border border-[#CCCCCC] text-base md:text-sm text-[#0F0F0F] focus:border-[#065FD4] focus:bg-white outline-none"
                   />
                 </div>
 
@@ -1562,34 +1562,31 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#F8F9FA] text-[#606060] font-semibold border-b border-[#E5E5E5]">
                     <tr>
-                      <th className="py-3 px-4">Certificate ID</th>
-                      <th className="py-3 px-4">Student</th>
-                      <th className="py-3 px-4">Roll</th>
-                      <th className="py-3 px-4">Degree</th>
-                      <th className="py-3 px-4">CGPA</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-3 px-2.5">Certificate ID</th>
+                      <th className="py-3 px-2.5">Student</th>
+                      <th className="py-3 px-2.5 hidden xl:table-cell">Degree</th>
+                      <th className="py-3 px-2.5">CGPA</th>
+                      <th className="py-3 px-2.5">Status</th>
+                      <th className="py-3 px-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E5] text-[#0F0F0F]">
                     {filteredCerts.map((cert) => (
                       <tr key={cert.id} className="hover:bg-[#F8F9FA]">
-                        <td className="py-3 px-4 font-mono font-bold text-[#065FD4]">
+                        <td className="py-3 px-2.5 font-mono font-bold text-[#065FD4] whitespace-nowrap">
                           {cert.id}
                         </td>
-                        <td className="py-3 px-4 font-semibold">
-                          {cert.studentName}
+                        <td className="py-3 px-2.5">
+                          <div className="font-semibold text-[#0F0F0F]">{cert.studentName}</div>
+                          <div className="font-mono text-[11px] text-[#606060]">{cert.studentRoll}</div>
                         </td>
-                        <td className="py-3 px-4 font-mono text-[#606060]">
-                          {cert.studentRoll}
-                        </td>
-                        <td className="py-3 px-4 text-[#606060] truncate max-w-[200px]">
+                        <td className="py-3 px-2.5 text-[#606060] truncate max-w-[160px] hidden xl:table-cell">
                           {cert.degree}
                         </td>
-                        <td className="py-3 px-4 font-bold text-[#0F0F0F]">
+                        <td className="py-3 px-2.5 font-bold text-[#0F0F0F] whitespace-nowrap">
                           {cert.cgpa.toFixed(2)}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-2.5 whitespace-nowrap">
                           {cert.isValid ? (
                             <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#E6F4EA] text-[#137333] font-semibold text-[11px]">
                               Valid
@@ -1600,7 +1597,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-2.5 text-right whitespace-nowrap">
                           {cert.isValid ? (
                             <button
                               type="button"
@@ -1610,13 +1607,13 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
                                   `Senate Order #SO-${new Date().getFullYear()}/89 — Disciplinary action for academic integrity violation confirmed by Executive Council.`
                                 );
                               }}
-                              className="px-3 py-1 rounded-full bg-white hover:bg-[#FEF7E0] text-[#B06000] border border-[#FEF7E0] font-semibold text-xs transition-colors"
+                              className="px-3 py-1.5 min-h-[36px] rounded-full bg-white hover:bg-[#FEF7E0] active:scale-95 text-[#B06000] border border-[#FEEFC3] font-semibold text-xs transition-all cursor-pointer"
                             >
-                              Revoke...
+                              Revoke
                             </button>
                           ) : (
                             <span className="text-[#606060] italic text-[11px]">
-                              Revoked on {new Date(cert.revocationDate || "").toLocaleDateString()}
+                              Revoked {new Date(cert.revocationDate || "").toLocaleDateString()}
                             </span>
                           )}
                         </td>
