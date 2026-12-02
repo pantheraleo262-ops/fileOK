@@ -38,6 +38,7 @@ import {
 } from "@/lib/registry";
 import { generateCertificatePDF } from "@/lib/pdfGenerator";
 import { canonicalizeCredential, computeDigitalFingerprint } from "@/lib/crypto";
+import { BottomSheet } from "./BottomSheet";
 
 interface UniversityPortalProps {
   mode?: ExecutionMode;
@@ -49,6 +50,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
   const [selectedUniCode, setSelectedUniCode] = useState<number>(1042);
   const [staffPassword, setStaffPassword] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [showAccessCodeDrawer, setShowAccessCodeDrawer] = useState(false);
+  const [accessCodeInput, setAccessCodeInput] = useState("");
+  const [accessCodeError, setAccessCodeError] = useState("");
+  const [isCheckingCode, setIsCheckingCode] = useState(false);
   const [activeTab, setActiveTab] = useState<
     "single" | "bulk" | "queue" | "manage"
   >("single");
@@ -117,6 +122,37 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
     setSelectedUniCode(uniCode);
     setStaffPassword("admin-authorized-demo");
     setIsLoggedIn(true);
+  };
+
+  const handleAccessCodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessCodeInput.trim()) return;
+    setIsCheckingCode(true);
+    setAccessCodeError("");
+    try {
+      const res = await fetch("/api/institution/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: accessCodeInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.authorized) {
+        setAccessCodeError(data.message || "Invalid Institution Access Code.");
+        return;
+      }
+      if (data.institution?.universityCode) {
+        const matched = getUniversityByCode(data.institution.universityCode);
+        setSelectedUniCode(matched ? matched.code : 1042);
+      }
+      setStaffPassword(accessCodeInput.trim());
+      setIsLoggedIn(true);
+      setShowAccessCodeDrawer(false);
+      setAccessCodeInput("");
+    } catch {
+      setAccessCodeError("Could not validate access code. Please try again.");
+    } finally {
+      setIsCheckingCode(false);
+    }
   };
 
   // Exam Clerk submit single
@@ -484,7 +520,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
               <select
                 value={selectedUniCode}
                 onChange={(e) => setSelectedUniCode(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-xs sm:text-sm outline-none transition-all"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all"
               >
                 {SUPPORTED_UNIVERSITIES.map((uni) => (
                   <option key={uni.code} value={uni.code}>
@@ -503,18 +539,73 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
                 value={staffPassword}
                 onChange={(e) => setStaffPassword(e.target.value)}
                 placeholder="Enter authorized credential passcode"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-xs sm:text-sm outline-none transition-all placeholder:text-[#909090]"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all placeholder:text-[#909090]"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] text-white text-sm font-semibold transition-all shadow-xs"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all shadow-xs"
             >
               <span>Authenticate Staff Access</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAccessCodeDrawer(true)}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200 text-sm font-semibold transition-all cursor-pointer"
+            >
+              <Lock className="w-4 h-4" />
+              <span>Enter Institution Access Code</span>
+            </button>
           </form>
+
+          <BottomSheet
+            open={showAccessCodeDrawer}
+            onClose={() => setShowAccessCodeDrawer(false)}
+            title="Institution Access Code"
+          >
+            <form onSubmit={handleAccessCodeSubmit} className="space-y-4">
+              <p className="text-xs text-[#64748B]">
+                Enter your institution code (e.g.{" "}
+                <span className="font-mono font-semibold text-[#0F172A]">UIET-KUK-2026</span>,{" "}
+                <span className="font-mono font-semibold text-[#0F172A]">ACME-HR-8841</span>, or{" "}
+                <span className="font-mono font-semibold text-[#0F172A]">GDGC-DEMO-01</span>).
+              </p>
+              <input
+                type="text"
+                value={accessCodeInput}
+                onChange={(e) => setAccessCodeInput(e.target.value)}
+                placeholder="e.g. UIET-KUK-2026"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] focus:border-indigo-500 focus:bg-white text-[#0F172A] text-base md:text-sm font-mono outline-none"
+              />
+              {accessCodeError && (
+                <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5">
+                  {accessCodeError}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {["UIET-KUK-2026", "ACME-HR-8841", "GDGC-DEMO-01"].map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => setAccessCodeInput(sample)}
+                    className="min-h-[36px] px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-mono font-medium hover:bg-indigo-100 active:scale-95 transition-all"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={isCheckingCode || !accessCodeInput.trim()}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-semibold transition-all disabled:opacity-50"
+              >
+                {isCheckingCode ? "Verifying Code..." : "Unlock Portal"}
+              </button>
+            </form>
+          </BottomSheet>
 
           {/* Quick Demo Selector */}
           <div className="pt-4 border-t border-[#E5E5E5] space-y-2">
@@ -1535,76 +1626,81 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
                 </table>
               </div>
 
-              {/* Revocation Modal */}
-              {revokingCertId && (
-                <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-                  <div className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-8 space-y-4 shadow-xl border border-[#E5E5E5]">
-                    <div className="flex items-center gap-3 pb-3 border-b border-[#E5E5E5]">
-                      <div className="w-10 h-10 rounded-full bg-[#FEF7E0] flex items-center justify-center text-[#B06000]">
-                        <Ban className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="text-base font-bold text-[#0F0F0F]">
-                          Revoke Credential
-                        </h4>
-                        <p className="text-xs font-mono text-[#606060]">
-                          {revokingCertId}
-                        </p>
-                      </div>
+              {/* Revocation Bottom Sheet Drawer */}
+              <BottomSheet
+                open={Boolean(revokingCertId)}
+                onClose={() => {
+                  setRevokingCertId(null);
+                  setRevokeReason("");
+                }}
+                title="Revoke Credential"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 pb-3 border-b border-[#E5E5E5]">
+                    <div className="w-10 h-10 rounded-full bg-[#FEF7E0] flex items-center justify-center text-[#B06000]">
+                      <Ban className="w-5 h-5" />
                     </div>
-
-                    <p className="text-xs text-[#606060] leading-relaxed">
-                      Revocation permanently invalidates this academic degree on
-                      the public ledger. Employers and verification portals will
-                      immediately be warned of its revoked status.
-                    </p>
-
                     <div>
-                      <label className="block text-xs font-semibold text-[#0F0F0F] mb-1">
-                        Official Senate Reference & Disciplinary Reason *
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={revokeReason}
-                        onChange={(e) => setRevokeReason(e.target.value)}
-                        placeholder="e.g. Senate Order #SO-2026/89 — Plagiarism in final year thesis"
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] text-[#0F0F0F] text-xs focus:border-[#065FD4] focus:bg-white outline-none"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRevokingCertId(null);
-                          setRevokeReason("");
-                        }}
-                        className="px-4 py-2 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] text-[#0F0F0F] text-xs font-semibold transition-colors"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleExecuteRevoke}
-                        disabled={isRevoking}
-                        className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B06000] hover:bg-[#924f00] text-white text-xs font-semibold transition-colors shadow-xs disabled:opacity-50"
-                      >
-                        {isRevoking ? (
-                          <>
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                            <span>Broadcasting Revocation...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Confirm Official Revocation</span>
-                          </>
-                        )}
-                      </button>
+                      <h4 className="text-base font-bold text-[#0F0F0F]">
+                        Revoke Credential
+                      </h4>
+                      <p className="text-xs font-mono text-[#606060]">
+                        {revokingCertId}
+                      </p>
                     </div>
                   </div>
+
+                  <p className="text-xs text-[#606060] leading-relaxed">
+                    Revocation permanently invalidates this academic degree on
+                    the public ledger. Employers and verification portals will
+                    immediately be warned of its revoked status.
+                  </p>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#0F0F0F] mb-1">
+                      Official Senate Reference &amp; Disciplinary Reason *
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={revokeReason}
+                      onChange={(e) => setRevokeReason(e.target.value)}
+                      placeholder="e.g. Senate Order #SO-2026/89 — Plagiarism in final year thesis"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] text-[#0F0F0F] text-base md:text-xs focus:border-[#065FD4] focus:bg-white outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRevokingCertId(null);
+                        setRevokeReason("");
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] active:scale-95 text-[#0F0F0F] text-xs font-semibold transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExecuteRevoke}
+                      disabled={isRevoking}
+                      className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B06000] hover:bg-[#924f00] active:scale-95 text-white text-xs font-semibold transition-all shadow-xs disabled:opacity-50"
+                    >
+                      {isRevoking ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Broadcasting Revocation...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Confirm Official Revocation</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              )}
+              </BottomSheet>
             </div>
           )}
         </div>

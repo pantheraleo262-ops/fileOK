@@ -3,6 +3,7 @@
 import React, { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
+import { MobileBottomNav, MobileNavTab } from "@/components/MobileBottomNav";
 import { VerifyPortal } from "@/components/VerifyPortal";
 import { StudentHub } from "@/components/StudentHub";
 import { UniversityPortal } from "@/components/UniversityPortal";
@@ -22,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 
-type ActionType = "verify" | "student" | "institution" | "tamper";
+type ActionType = "verify" | "student" | "institution" | "tamper" | "info";
 
 function HomeContent() {
   const searchParams = useSearchParams();
@@ -92,10 +93,10 @@ function HomeContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+    <div className="min-h-[100dvh] pb-24 md:pb-0 bg-[#F8FAFC] flex flex-col">
       <Navbar
         currentAction={currentAction}
-        onSelectAction={setCurrentAction}
+        onSelectAction={(action) => setCurrentAction(action)}
         mode={mode}
         onToggleMode={setMode}
         walletConnected={walletConnected}
@@ -169,10 +170,10 @@ function HomeContent() {
       )}
 
       {/* Hero + Interactive Workspace */}
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Left Column */}
-          <div className={`lg:col-span-5 space-y-6 rounded-2xl transition-all ${
+      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-4 md:py-8 lg:py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
+          {/* Left Column (Desktop >= 768px selector; hidden on mobile since MobileBottomNav handles switching) */}
+          <div className={`hidden md:block lg:col-span-5 space-y-6 rounded-2xl transition-all ${
             showGuide && guideStep === 1 ? "ring-2 ring-amber-400 ring-offset-4 p-3 bg-amber-50/30" : ""
           }`}>
             {showGuide && guideStep === 1 && (
@@ -235,7 +236,7 @@ function HomeContent() {
             <div className={`rounded-2xl border shadow-sm bg-white overflow-hidden transition-all ${
               showGuide && guideStep === 2 ? "border-amber-400 ring-2 ring-amber-400 ring-offset-2" : "border-[#E2E8F0]"
             }`}>
-              <div className="p-1 sm:p-2">
+              <div key={currentAction} className="p-2 sm:p-3 animate-tab-fade">
                 {currentAction === "verify" && (
                   <VerifyPortal
                     initialCertId={initialId}
@@ -255,8 +256,53 @@ function HomeContent() {
                   />
                 )}
                 {currentAction === "tamper" && (
-                  <div className="p-6">
+                  <div className="p-4 sm:p-6">
                     <MiniTamperLab />
+                  </div>
+                )}
+                {currentAction === "info" && (
+                  <div className="p-4 sm:p-6 space-y-4">
+                    <div className="space-y-1">
+                      <h2 className="text-xl font-bold text-[#0F172A]">Guide &amp; Architecture</h2>
+                      <p className="text-sm text-[#64748B]">
+                        Learn how FileOk verifies degrees in seconds or start the interactive tour.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3">
+                      <button
+                        type="button"
+                        onClick={handleToggleGuide}
+                        className="w-full min-h-[44px] flex items-center justify-between p-4 rounded-xl bg-amber-50 border border-amber-200 text-left active:scale-95 transition-transform"
+                      >
+                        <div>
+                          <div className="font-semibold text-sm text-amber-900">
+                            {showGuide ? "Hide First-Time Guide" : "Start First-Time Guide"}
+                          </div>
+                          <div className="text-xs text-amber-700">Step-by-step walkthrough tooltips</div>
+                        </div>
+                        <HelpCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                      </button>
+                      <Link
+                        href="/how-it-works"
+                        className="w-full min-h-[44px] flex items-center justify-between p-4 rounded-xl bg-indigo-50 border border-indigo-200 active:scale-95 transition-transform"
+                      >
+                        <div>
+                          <div className="font-semibold text-sm text-indigo-900">How It Works</div>
+                          <div className="text-xs text-indigo-700">4-stage Web2 + Web3 pipeline explorer</div>
+                        </div>
+                        <ArrowRight className="w-5 h-5 text-indigo-600 shrink-0" />
+                      </Link>
+                      <Link
+                        href="/pitch"
+                        className="w-full min-h-[44px] flex items-center justify-between p-4 rounded-xl bg-emerald-50 border border-emerald-200 active:scale-95 transition-transform"
+                      >
+                        <div>
+                          <div className="font-semibold text-sm text-emerald-900">Presentation Mode (/pitch)</div>
+                          <div className="text-xs text-emerald-700">7-slide deck &amp; PDF export</div>
+                        </div>
+                        <ArrowRight className="w-5 h-5 text-emerald-600 shrink-0" />
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>
@@ -330,6 +376,15 @@ function HomeContent() {
           </div>
         </div>
       </footer>
+
+      <MobileBottomNav
+        activeTab={
+          currentAction === "institution" || currentAction === "student" || currentAction === "info"
+            ? currentAction
+            : "verify"
+        }
+        onSelectTab={(tab: MobileNavTab) => setCurrentAction(tab)}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import React, { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { VerifyPortal } from "@/components/VerifyPortal";
 import { ExecutionMode } from "@/types";
 import { connectBrowserWallet } from "@/lib/web3";
@@ -37,7 +38,7 @@ function VerifyPageContent() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#0F0F0F] flex flex-col font-sans selection:bg-[#065FD4] selection:text-white">
+    <div className="min-h-[100dvh] pb-24 md:pb-0 bg-white text-[#0F0F0F] flex flex-col font-sans selection:bg-[#065FD4] selection:text-white">
       {/* Top Header */}
       <Navbar
         currentAction="verify"
@@ -135,6 +136,8 @@ function VerifyPageContent() {
           </div>
         </div>
       </footer>
+
+      <MobileBottomNav activeTab="verify" />
     </div>
   );
 }

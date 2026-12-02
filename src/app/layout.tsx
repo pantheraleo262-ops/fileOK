@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -12,10 +12,22 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FFFFFF",
+};
+
 export const metadata: Metadata = {
   title: "FileOk — Credential Verification Platform",
   description:
     "Verify academic credentials instantly. Zero login, zero blockchain jargon. Hybrid Web2/Web3 trust infrastructure.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "FileOk",
+  },
 };
 
 export default function RootLayout({
@@ -28,7 +40,7 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+      <body className="min-h-[100dvh] flex flex-col bg-[#F8FAFC] text-[#0F172A]">
         {children}
       </body>
     </html>

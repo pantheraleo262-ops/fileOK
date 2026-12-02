@@ -19,6 +19,7 @@ import {
 } from "@/lib/registry";
 import { generateCertificatePDF } from "@/lib/pdfGenerator";
 import { generateVerificationUrl } from "@/lib/credential";
+import { BottomSheet } from "./BottomSheet";
 
 export const StudentHub: React.FC = () => {
   const [selectedUniCode, setSelectedUniCode] = useState<number>(1042);
@@ -137,7 +138,7 @@ export const StudentHub: React.FC = () => {
               <select
                 value={selectedUniCode}
                 onChange={(e) => setSelectedUniCode(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-xs sm:text-sm outline-none transition-all"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all"
               >
                 {SUPPORTED_UNIVERSITIES.map((uni) => (
                   <option key={uni.code} value={uni.code}>
@@ -156,7 +157,7 @@ export const StudentHub: React.FC = () => {
                 value={rollNumber}
                 onChange={(e) => setRollNumber(e.target.value)}
                 placeholder="e.g. 2022-CSE-0482"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-xs sm:text-sm outline-none transition-all placeholder:text-[#909090]"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all placeholder:text-[#909090]"
               />
             </div>
 
@@ -168,7 +169,7 @@ export const StudentHub: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
             >
               <span>Access My Credentials</span>
               <ArrowRight className="w-4 h-4" />
@@ -403,24 +404,14 @@ export const StudentHub: React.FC = () => {
         </div>
       )}
 
-      {/* LinkedIn Certification Modal */}
-      {showLinkedInModal && activeCertificate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-[#E5E5E5] p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
-              <div className="flex items-center gap-2 text-[#0F0F0F] font-bold text-sm">
-                <Share2 className="w-4 h-4 text-[#0A66C2]" />
-                <span>Add Degree to LinkedIn Profile</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLinkedInModal(false)}
-                className="text-[#606060] hover:text-[#0F0F0F] text-sm"
-              >
-                ✕
-              </button>
-            </div>
-
+      {/* LinkedIn Certification Bottom Sheet Drawer */}
+      <BottomSheet
+        open={Boolean(showLinkedInModal && activeCertificate)}
+        onClose={() => setShowLinkedInModal(false)}
+        title="Add Degree to LinkedIn Profile"
+      >
+        {activeCertificate && (
+          <div className="space-y-4">
             <p className="text-xs text-[#606060]">
               Recruiters can click the credential link directly on your LinkedIn
               profile to verify your degree authenticity in 1-click.
@@ -457,7 +448,7 @@ export const StudentHub: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowLinkedInModal(false)}
-                className="px-4 py-2 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] text-[#0F0F0F] text-xs font-medium"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] active:scale-95 text-[#0F0F0F] text-xs font-medium transition-all"
               >
                 Close
               </button>
@@ -465,15 +456,15 @@ export const StudentHub: React.FC = () => {
                 href={getLinkedInAddCertificationUrl(activeCertificate)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-semibold transition-colors shadow-xs"
+                className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0A66C2] hover:bg-[#004182] active:scale-95 text-white text-xs font-semibold transition-all shadow-xs"
               >
                 <span>Open LinkedIn Form</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </BottomSheet>
     </div>
   );
 };

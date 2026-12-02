@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 import {
   Zap, Fingerprint, GitBranch, Shield,
   ArrowLeft, ArrowRight, CheckCircle, Globe, Lock, Database,
@@ -71,7 +72,7 @@ export default function HowItWorksPage() {
   const active = stages[activeStage];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-[100dvh] pb-24 md:pb-0 bg-[#F8FAFC]">
       {/* Top bar */}
       <div className="bg-white border-b border-[#E2E8F0]">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
@@ -283,12 +284,14 @@ export default function HowItWorksPage() {
         <div className="text-center py-8">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition-all"
+            className="inline-flex items-center gap-2 px-6 py-3 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold shadow-sm transition-all"
           >
             Ready to Verify? <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </div>
+
+      <MobileBottomNav activeTab="info" />
     </div>
   );
 }

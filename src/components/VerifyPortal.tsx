@@ -27,6 +27,7 @@ import {
   generateCertificatePDF,
   generateHRClearanceReportPDF,
 } from "@/lib/pdfGenerator";
+import { BottomSheet } from "./BottomSheet";
 
 interface VerifyPortalProps {
   initialCertId?: string;
@@ -58,6 +59,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   const [copied, setCopied] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadingHR, setDownloadingHR] = useState(false);
+  const [showHRDrawer, setShowHRDrawer] = useState(false);
   const [lastCalculatedFileHash, setLastCalculatedFileHash] = useState<
     string | null
   >(null);
@@ -295,16 +297,16 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         </p>
       </div>
 
-      {/* Input Method Switcher (YouTube Category Style Pills) */}
+      {/* Input Method Switcher (Horizontally scrollable pills on mobile) */}
       <div className="flex justify-center">
-        <div className="inline-flex p-1 rounded-full bg-[#F2F2F2] border border-[#E5E5E5] gap-1 shadow-2xs">
+        <div className="inline-flex max-w-full overflow-x-auto scrollbar-none p-1 rounded-full bg-[#F2F2F2] border border-[#E5E5E5] gap-1 shadow-2xs">
           <button
             type="button"
             onClick={() => {
               stopCameraScanner();
               setActiveMethod("file");
             }}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-150 active:scale-95 ${
+            className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95 ${
               activeMethod === "file"
                 ? "bg-[#0F0F0F] text-white shadow-xs"
                 : "text-[#0F0F0F] hover:bg-[#E5E5E5]"
@@ -320,7 +322,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
               setActiveMethod("camera");
               startCameraScanner();
             }}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-150 active:scale-95 ${
+            className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95 ${
               activeMethod === "camera"
                 ? "bg-[#0F0F0F] text-white shadow-xs"
                 : "text-[#0F0F0F] hover:bg-[#E5E5E5]"
@@ -336,7 +338,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
               stopCameraScanner();
               setActiveMethod("search");
             }}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-150 active:scale-95 ${
+            className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95 ${
               activeMethod === "search"
                 ? "bg-[#0F0F0F] text-white shadow-xs"
                 : "text-[#0F0F0F] hover:bg-[#E5E5E5]"
@@ -436,12 +438,23 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
             )}
           </div>
 
-          <div
-            id={scannerContainerId}
-            className="w-full max-w-sm mx-auto overflow-hidden rounded-2xl border border-[#E5E5E5] bg-[#F8F9FA] min-h-[260px] flex items-center justify-center"
-          >
+          <div className="relative w-full max-w-[300px] aspect-square mx-auto overflow-hidden rounded-2xl border border-[#E5E5E5] bg-slate-950 flex items-center justify-center">
+            <div
+              id={scannerContainerId}
+              className="w-full h-full flex items-center justify-center"
+            />
+            {/* Animated Viewfinder Corner Brackets */}
+            <div className="pointer-events-none absolute inset-4">
+              <span className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-lg" />
+              <span className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-lg" />
+              <span className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-lg" />
+              <span className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-lg" />
+              {scannerActive && (
+                <div className="absolute left-2 right-2 h-0.5 bg-emerald-400/90 shadow-[0_0_8px_#10B981] animate-qr-scan" />
+              )}
+            </div>
             {!scannerActive && (
-              <div className="p-6 text-[#606060] text-xs">
+              <div className="absolute inset-0 flex items-center justify-center p-6 text-slate-300 text-xs bg-slate-900/90">
                 Camera is off. Click &quot;Restart&quot; to begin scanning.
               </div>
             )}
@@ -462,12 +475,12 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="e.g. CERT-HSTU-2026-0482 or Digital Fingerprint (0x...)"
-              className="w-full bg-transparent text-sm text-[#0F0F0F] placeholder-[#606060] outline-none"
+              className="w-full bg-transparent text-base md:text-sm text-[#0F0F0F] placeholder-[#606060] outline-none min-h-[44px]"
             />
             <button
               type="submit"
               disabled={isVerifying || !searchQuery.trim()}
-              className="px-5 py-2 rounded-full bg-[#0F0F0F] hover:bg-[#272727] text-white text-xs sm:text-sm font-medium transition-colors shrink-0 disabled:opacity-50"
+              className="px-5 py-2 min-h-[44px] rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-xs sm:text-sm font-medium transition-all shrink-0 disabled:opacity-50"
             >
               {isVerifying ? "Verifying..." : "Verify"}
             </button>
@@ -514,16 +527,23 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         </form>
       )}
 
-      {/* Loading State Spinner */}
+      {/* Loading Skeleton Shimmer */}
       {isVerifying && (
-        <div className="p-8 rounded-2xl bg-[#F8F9FA] border border-[#E5E5E5] text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-[#0F0F0F] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-[#0F0F0F]">
-            Querying Official University Registry...
-          </p>
-          <p className="text-xs text-[#606060]">
-            Comparing SHA-256 digital fingerprint against immutable ledger
-            anchors
+        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E2E8F0] space-y-5 animate-pulse">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-slate-200 shrink-0" />
+            <div className="space-y-2 flex-1">
+              <div className="h-3 w-28 bg-slate-200 rounded-full" />
+              <div className="h-5 w-48 bg-slate-200 rounded-lg" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="h-20 rounded-xl bg-slate-100" />
+            <div className="h-20 rounded-xl bg-slate-100" />
+            <div className="h-20 rounded-xl bg-slate-100" />
+          </div>
+          <p className="text-xs text-center text-[#64748B] font-medium">
+            Comparing SHA-256 digital fingerprint against immutable ledger anchors...
           </p>
         </div>
       )}
@@ -558,13 +578,9 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        handleDownloadHRReport(
-                          verificationResult.certificate!
-                        )
-                      }
+                      onClick={() => setShowHRDrawer(true)}
                       disabled={downloadingHR}
-                      className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#065FD4] hover:bg-[#0553ba] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
+                      className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-[#065FD4] hover:bg-[#0553ba] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
                     >
                       <FileCheck2 className="w-4 h-4" />
                       <span>
@@ -582,7 +598,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                         )
                       }
                       disabled={downloadingPdf}
-                      className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#0F0F0F] hover:bg-[#272727] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
+                      className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-[#0F0F0F] hover:bg-[#272727] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
                     >
                       <Download className="w-4 h-4" />
                       <span>
@@ -750,13 +766,66 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                   </div>
 
                   {copied && (
-                    <p className="text-xs text-[#137333] text-right font-medium">
+                    <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#0F172A] text-white text-xs font-semibold shadow-lg animate-tab-fade">
                       Copied to clipboard!
-                    </p>
+                    </div>
                   )}
                 </div>
               </div>
             )}
+
+          {/* Recruiter Clearance Report Bottom Sheet Drawer */}
+          <BottomSheet
+            open={showHRDrawer && Boolean(verificationResult?.certificate)}
+            onClose={() => setShowHRDrawer(false)}
+            title="Recruiter Clearance Report"
+          >
+            {verificationResult?.certificate && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+                  <div className="text-xs font-bold text-emerald-800 uppercase tracking-wider">
+                    Verified Authentic
+                  </div>
+                  <div className="text-sm font-bold text-[#0F172A]">
+                    {verificationResult.certificate.studentName}
+                  </div>
+                  <div className="text-xs text-[#475569]">
+                    {verificationResult.certificate.degree} •{" "}
+                    {verificationResult.certificate.universityName}
+                  </div>
+                </div>
+                <p className="text-xs text-[#64748B] leading-relaxed">
+                  Generates a signed 1-page background-check PDF audit with
+                  SHA-256 fingerprint, institutional signer, and QR re-verify link.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await handleDownloadHRReport(
+                        verificationResult.certificate!
+                      );
+                      setShowHRDrawer(false);
+                    }}
+                    disabled={downloadingHR}
+                    className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#2563EB] hover:bg-blue-700 active:scale-95 text-white text-sm font-semibold transition-all cursor-pointer"
+                  >
+                    <FileCheck2 className="w-4 h-4" />
+                    <span>
+                      {downloadingHR ? "Generating..." : "Download Clearance PDF"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowHRDrawer(false)}
+                    className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] active:scale-95 text-[#0F172A] text-sm font-medium transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </BottomSheet>
 
           {/* 2. TAMPERED / INVALID (RED - #FCE8E6 / #C5221F) */}
           {verificationResult.status === "TAMPERED" && (
