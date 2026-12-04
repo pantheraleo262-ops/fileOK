@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./tests/register-ts.mjs --test tests/*.test.ts",
+    "benchmark": "node --import ./tests/register-ts.mjs benchmarks/run.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

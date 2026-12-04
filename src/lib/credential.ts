@@ -1,13 +1,17 @@
-import { Certificate } from "@/types";
+import type { Certificate } from "@/types";
 import { computeDigitalFingerprint } from "./crypto";
 
 /**
  * Generates a random cryptographic hex salt.
  */
 export function generateSalt(byteLength: number = 16): string {
-  if (typeof window !== "undefined" && window.crypto && window.crypto.getRandomValues) {
+  if (
+    typeof globalThis !== "undefined" &&
+    globalThis.crypto &&
+    typeof globalThis.crypto.getRandomValues === "function"
+  ) {
     const array = new Uint8Array(byteLength);
-    window.crypto.getRandomValues(array);
+    globalThis.crypto.getRandomValues(array);
     return Array.from(array, (b) => b.toString(16).padStart(2, "0")).join("");
   }
   return Array.from({ length: byteLength * 2 }, () =>

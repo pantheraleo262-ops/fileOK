@@ -1,4 +1,4 @@
-import { Certificate, VerificationResult, InstitutionConfig } from "@/types";
+import type { Certificate, VerificationResult, InstitutionConfig } from "@/types";
 
 const VALID_INSTITUTION_CODES: Map<string, InstitutionConfig> = new Map([
   ["1042", { code: "1042", name: "Haryana State Tech University", shortName: "HSTU", universityCode: 1042, authorized: true }],

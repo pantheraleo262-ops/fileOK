@@ -35,8 +35,12 @@ export async function computeDigitalFingerprint(
   const encoder = new TextEncoder();
   const data = encoder.encode(text);
 
-  if (typeof window !== "undefined" && window.crypto && window.crypto.subtle) {
-    const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
+  if (
+    typeof globalThis !== "undefined" &&
+    globalThis.crypto &&
+    globalThis.crypto.subtle
+  ) {
+    const hashBuffer = await globalThis.crypto.subtle.digest("SHA-256", data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     const hashHex = hashArray
       .map((b) => b.toString(16).padStart(2, "0"))
@@ -52,8 +56,12 @@ export async function computeDigitalFingerprint(
  * Computes a Digital Fingerprint from raw ArrayBuffer (e.g. uploaded file/PDF)
  */
 export async function hashArrayBuffer(buffer: ArrayBuffer): Promise<string> {
-  if (typeof window !== "undefined" && window.crypto && window.crypto.subtle) {
-    const hashBuffer = await window.crypto.subtle.digest("SHA-256", buffer);
+  if (
+    typeof globalThis !== "undefined" &&
+    globalThis.crypto &&
+    globalThis.crypto.subtle
+  ) {
+    const hashBuffer = await globalThis.crypto.subtle.digest("SHA-256", buffer);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     const hashHex = hashArray
       .map((b) => b.toString(16).padStart(2, "0"))
@@ -79,7 +87,7 @@ export function extractCertMetadataFromText(text: string): {
   hash?: string;
 } {
   const idMatch = text.match(/(?:CERT|FILEOK)-[A-Z0-9]+-\d{4}-[A-Z0-9]+/i);
-  const hashMatch = text.match(/0x[a-fA-F0-9]{64}/);
+  const hashMatch = text.match(/0x[a-fA-F0-9]{64}/i);
 
   return {
     id: idMatch ? idMatch[0].toUpperCase() : undefined,
