@@ -44,12 +44,26 @@ interface UniversityPortalProps {
   mode?: ExecutionMode;
   walletConnected?: boolean;
   walletAddress?: string;
+  authorizedInstitution?: {
+    code: number;
+    accessCode: string;
+    name: string;
+  } | null;
 }
 
-export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
-  const [selectedUniCode, setSelectedUniCode] = useState<number>(1042);
-  const [staffPassword, setStaffPassword] = useState("");
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+export const UniversityPortal: React.FC<UniversityPortalProps> = ({
+  authorizedInstitution,
+}) => {
+  const [selectedUniCode, setSelectedUniCode] = useState<number>(
+    authorizedInstitution?.code || 1042
+  );
+  const [staffPassword, setStaffPassword] = useState(
+    authorizedInstitution?.accessCode || ""
+  );
+  const [isLoggedIn, setIsLoggedIn] = useState(
+    Boolean(authorizedInstitution)
+  );
+  const [portalNotice, setPortalNotice] = useState<string | null>(null);
   const [showAccessCodeDrawer, setShowAccessCodeDrawer] = useState(false);
   const [accessCodeInput, setAccessCodeInput] = useState("");
   const [accessCodeError, setAccessCodeError] = useState("");
@@ -137,7 +151,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
       });
       const data = await res.json();
       if (!res.ok || !data.authorized) {
-        setAccessCodeError(data.message || "Invalid Institution Access Code.");
+        setAccessCodeError(
+          data.message ||
+            "That code doesn't match any institution — double-check with your admin"
+        );
         return;
       }
       if (data.institution?.universityCode) {
@@ -159,9 +176,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
   const handleClerkSubmitSingle = (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentName.trim() || !studentRoll.trim()) {
-      alert("Please provide student full name and roll number.");
+      setPortalNotice("Please provide student full name and roll number.");
       return;
     }
+    setPortalNotice(null);
 
     const newReqId = `REQ-${activeUniversity.shortName}-${Date.now().toString().slice(-6)}`;
     const newPending: PendingApproval = {
@@ -197,9 +215,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
   const handleSingleIssue = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentName.trim() || !studentRoll.trim()) {
-      alert("Please provide student full name and roll number.");
+      setPortalNotice("Please provide student full name and roll number.");
       return;
     }
+    setPortalNotice(null);
 
     setIsIssuingSingle(true);
     setSingleSuccessCert(null);
@@ -224,7 +243,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
       setIpfsCid("");
     } catch (err) {
       console.error(err);
-      alert("Failed to anchor certificate to registry ledger.");
+      setPortalNotice("Failed to anchor certificate to registry ledger.");
     } finally {
       setIsIssuingSingle(false);
     }
@@ -302,7 +321,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
       }
     } catch (e) {
       console.error(e);
-      alert("Failed to approve and anchor pending request.");
+      setPortalNotice("Failed to approve and anchor pending request.");
     } finally {
       setIsProcessingApproval(null);
     }
@@ -397,12 +416,14 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
           setParsedRows(parsed);
         } catch (e) {
           console.error("Error processing CSV data:", e);
-          alert("Error parsing CSV rows. Please ensure valid template headers.");
+          setPortalNotice(
+            "Error parsing CSV rows. Please ensure valid template headers."
+          );
         }
       },
       error: (err) => {
         console.error(err);
-        alert("Failed to parse CSV file.");
+        setPortalNotice("Failed to parse CSV file.");
       },
     });
   };
@@ -424,7 +445,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
       setBatchSuccessCerts(results);
     } catch (e) {
       console.error(e);
-      alert("Failed to anchor batch certificates.");
+      setPortalNotice("Failed to anchor batch certificates.");
     } finally {
       setIsAnchoringBatch(false);
     }
@@ -445,18 +466,19 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
 
   const handleExecuteRevoke = async () => {
     if (!revokingCertId || !revokeReason.trim()) {
-      alert("Please specify the official revocation reason.");
+      setPortalNotice("Please specify the official revocation reason.");
       return;
     }
 
     setIsRevoking(true);
+    setPortalNotice(null);
     try {
       await revokeCertificateRecord(revokingCertId, revokeReason.trim());
       setRevokingCertId(null);
       setRevokeReason("");
     } catch (e) {
       console.error(e);
-      alert("Failed to revoke certificate.");
+      setPortalNotice("Failed to revoke certificate.");
     } finally {
       setIsRevoking(false);
     }
@@ -654,6 +676,18 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = () => {
       ) : (
         /* Authenticated Portal Dashboard */
         <div className="space-y-6">
+          {portalNotice && (
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900">
+              <span>{portalNotice}</span>
+              <button
+                type="button"
+                onClick={() => setPortalNotice(null)}
+                className="text-xs font-semibold underline shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {/* Institutional Stats Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-white border border-[#E5E5E5] hover:border-[#D0D0D0] hover:shadow-xs hover:-translate-y-0.5 transition-all duration-200">

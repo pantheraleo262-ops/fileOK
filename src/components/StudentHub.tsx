@@ -44,7 +44,7 @@ export const StudentHub: React.FC = () => {
     const cert = getCertificateByRoll(selectedUniCode, rollNumber.trim());
     if (!cert) {
       setErrorMessage(
-        `No credential found for Roll Number "${rollNumber.trim()}" under the selected university. Please check your roll number or select a demo sample below.`
+        "No certificates yet — they'll appear here once your institution issues them"
       );
       return;
     }

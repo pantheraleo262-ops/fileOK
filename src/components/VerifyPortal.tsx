@@ -60,6 +60,8 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadingHR, setDownloadingHR] = useState(false);
   const [showHRDrawer, setShowHRDrawer] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [lastCalculatedFileHash, setLastCalculatedFileHash] = useState<
     string | null
   >(null);
@@ -163,6 +165,23 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   };
 
   const handleFileProcess = async (file: File) => {
+    setFileError(null);
+    const allowedMime = ["application/pdf", "image/jpeg", "image/png"];
+    const lowerName = file.name.toLowerCase();
+    const hasAllowedExt =
+      lowerName.endsWith(".pdf") ||
+      lowerName.endsWith(".jpg") ||
+      lowerName.endsWith(".jpeg") ||
+      lowerName.endsWith(".png");
+
+    if (!allowedMime.includes(file.type) && !hasAllowedExt) {
+      setFileName(null);
+      setFileSize(null);
+      setVerificationResult(null);
+      setFileError("We accept PDF/JPG/PNG");
+      return;
+    }
+
     setFileName(file.name);
     setFileSize(`${(file.size / 1024).toFixed(1)} KB`);
     setIsVerifying(true);
@@ -221,6 +240,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
 
   const startCameraScanner = async () => {
     setScannerActive(true);
+    setCameraError(null);
     setVerificationResult(null);
 
     try {
@@ -250,8 +270,8 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
     } catch (err) {
       console.error("Camera scanner error:", err);
       setScannerActive(false);
-      alert(
-        "Could not access camera. Please check camera permissions or use file upload."
+      setCameraError(
+        "Camera access failed or was denied. Allow camera permissions or switch to PDF/JPG/PNG upload."
       );
     }
   };
@@ -401,11 +421,24 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
 
             <button
               type="button"
-              className="px-5 py-2 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-xs sm:text-sm font-medium transition-all duration-150 shadow-xs hover:shadow-sm"
+              className="px-5 py-2 min-h-[44px] rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-xs sm:text-sm font-medium transition-all duration-150 shadow-xs hover:shadow-sm"
             >
               Select File from Device
             </button>
           </div>
+        </div>
+      )}
+
+      {activeMethod === "file" && fileError && (
+        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-700 font-medium flex items-center justify-between gap-3">
+          <span>{fileError}</span>
+          <button
+            type="button"
+            onClick={() => setFileError(null)}
+            className="text-xs underline shrink-0 cursor-pointer"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -462,6 +495,30 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
           <p className="text-xs text-[#606060]">
             Point your camera at the QR code on any printed degree certificate.
           </p>
+          {cameraError && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2 text-left">
+              <p className="font-medium">{cameraError}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={startCameraScanner}
+                  className="px-3 py-1.5 rounded-full bg-amber-600 text-white font-semibold cursor-pointer"
+                >
+                  Retry Camera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCameraError(null);
+                    setActiveMethod("file");
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-900 font-semibold cursor-pointer"
+                >
+                  Use File Upload
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

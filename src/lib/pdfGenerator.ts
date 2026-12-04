@@ -402,7 +402,7 @@ export async function generateHRClearanceReportPDF(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text("2. INSTITUTIONAL REGISTRY & AISHE AUTHORIZATION", 18, curY);
+  doc.text("2. INSTITUTIONAL REGISTRY & AUTHORIZATION", 18, curY);
 
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.5);
@@ -412,8 +412,8 @@ export async function generateHRClearanceReportPDF(
   renderRow("Issuing University:", cert.universityName, curY);
   curY += 7;
   renderRow(
-    "University AISHE Code:",
-    `${cert.universityCode} (Verified Government Repository)`,
+    "Institution Registry Code:",
+    `${cert.universityCode} (Inspired by established academic credential standards)`,
     curY
   );
   curY += 7;
@@ -508,7 +508,7 @@ export async function generateHRClearanceReportPDF(
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
   doc.text(
-    "ISSUED BY: FileOk Decentralized Academic Registry  |  ISO 27001 Cryptographic Standards  |  Non-Repudiation Verified",
+    "ISSUED BY: FileOk Credential Registry  |  Inspired by established academic credential standards",
     18,
     footerY + 1
   );

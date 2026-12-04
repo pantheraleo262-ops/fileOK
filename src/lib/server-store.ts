@@ -56,11 +56,16 @@ const SEED_CERTIFICATES: Certificate[] = [
 
 class ServerStore {
   private certificates: Map<string, Certificate> = new Map();
+  private hashIndex: Map<string, string> = new Map();
 
   constructor() {
     for (const cert of SEED_CERTIFICATES) {
-      this.certificates.set(cert.id.toLowerCase(), cert);
+      this.saveCertificate(cert);
     }
+  }
+
+  private normalizeHash(hash: string): string {
+    return hash.trim().toLowerCase().replace(/^0x/, "");
   }
 
   getAllCertificates(): Certificate[] {
@@ -72,15 +77,16 @@ class ServerStore {
   }
 
   getCertificateByHash(hash: string): Certificate | undefined {
-    const normalized = hash.trim().toLowerCase();
-    return this.getAllCertificates().find(
-      (c) => c.digitalFingerprint.toLowerCase() === normalized ||
-        c.digitalFingerprint.toLowerCase().replace(/^0x/, "") === normalized.replace(/^0x/, "")
-    );
+    const id = this.hashIndex.get(this.normalizeHash(hash));
+    return id ? this.certificates.get(id) : undefined;
   }
 
   saveCertificate(cert: Certificate): void {
-    this.certificates.set(cert.id.toLowerCase(), cert);
+    const key = cert.id.toLowerCase();
+    this.certificates.set(key, cert);
+    if (cert.digitalFingerprint) {
+      this.hashIndex.set(this.normalizeHash(cert.digitalFingerprint), key);
+    }
   }
 
   verifyDocument(query: { id?: string; hash?: string; fileHash?: string }): VerificationResult {
