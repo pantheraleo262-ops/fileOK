@@ -1,4 +1,4 @@
-import { University, Certificate, VerificationResult } from "@/types";
+import type { University, Certificate, VerificationResult } from "@/types";
 import {
   canonicalizeCredential,
   computeDigitalFingerprint,
@@ -85,6 +85,28 @@ export const SUPPORTED_UNIVERSITIES: University[] = [
 export const CONTRACT_ABI = [
   {
     inputs: [
+      { internalType: "bytes32", name: "_batchId", type: "bytes32" },
+      { internalType: "uint256", name: "_universityCode", type: "uint256" },
+      { internalType: "bytes32", name: "_merkleRoot", type: "bytes32" },
+      { internalType: "uint256", name: "_batchSize", type: "uint256" },
+    ],
+    name: "proposeBatch",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
+      { internalType: "bytes32", name: "_batchId", type: "bytes32" },
+      { internalType: "bool", name: "_approve", type: "bool" },
+    ],
+    name: "approveAndAnchorBatch",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [
       { internalType: "bytes32", name: "_certHash", type: "bytes32" },
       { internalType: "uint256", name: "_universityCode", type: "uint256" },
       { internalType: "string", name: "_certId", type: "string" },
@@ -109,13 +131,45 @@ export const CONTRACT_ABI = [
   },
   {
     inputs: [
-      { internalType: "bytes32", name: "_merkleRoot", type: "bytes32" },
+      { internalType: "string", name: "_certId", type: "string" },
+      { internalType: "bytes32", name: "_documentSha256", type: "bytes32" },
       { internalType: "uint256", name: "_universityCode", type: "uint256" },
-      { internalType: "uint256", name: "_batchSize", type: "uint256" },
     ],
-    name: "issueBatchRoot",
-    outputs: [],
-    stateMutability: "nonpayable",
+    name: "computeLeafHash",
+    outputs: [{ internalType: "bytes32", name: "", type: "bytes32" }],
+    stateMutability: "pure",
+    type: "function",
+  },
+  {
+    inputs: [
+      { internalType: "bytes32", name: "_merkleRoot", type: "bytes32" },
+      { internalType: "bytes32", name: "_leaf", type: "bytes32" },
+      { internalType: "bytes32[]", name: "_proof", type: "bytes32[]" },
+    ],
+    name: "verifyMerkleProof",
+    outputs: [{ internalType: "bool", name: "", type: "bool" }],
+    stateMutability: "pure",
+    type: "function",
+  },
+  {
+    inputs: [
+      { internalType: "bytes32", name: "_documentSha256", type: "bytes32" },
+      { internalType: "uint256", name: "_universityCode", type: "uint256" },
+      { internalType: "string", name: "_certId", type: "string" },
+      { internalType: "bytes32", name: "_merkleRoot", type: "bytes32" },
+      { internalType: "bytes32[]", name: "_proof", type: "bytes32[]" },
+    ],
+    name: "verifyCertificateWithProof",
+    outputs: [
+      { internalType: "bool", name: "anchored", type: "bool" },
+      { internalType: "bool", name: "proofValid", type: "bool" },
+      { internalType: "bool", name: "isRevoked", type: "bool" },
+      { internalType: "uint256", name: "timestamp", type: "uint256" },
+      { internalType: "address", name: "proposer", type: "address" },
+      { internalType: "address", name: "approver", type: "address" },
+      { internalType: "string", name: "revocationReason", type: "string" },
+    ],
+    stateMutability: "view",
     type: "function",
   },
   {
@@ -147,6 +201,37 @@ export const CONTRACT_ABI = [
   },
   {
     inputs: [
+      { internalType: "bytes32", name: "_documentSha256", type: "bytes32" },
+      { internalType: "uint256", name: "_universityCode", type: "uint256" },
+      { internalType: "string", name: "_certId", type: "string" },
+      { internalType: "bytes32", name: "_merkleRoot", type: "bytes32" },
+      { internalType: "bytes32[]", name: "_proof", type: "bytes32[]" },
+      { internalType: "string", name: "_reason", type: "string" },
+    ],
+    name: "revokeMerkleLeaf",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
+    inputs: [{ internalType: "bytes32", name: "", type: "bytes32" }],
+    name: "batchProposals",
+    outputs: [
+      { internalType: "bytes32", name: "batchId", type: "bytes32" },
+      { internalType: "uint256", name: "universityCode", type: "uint256" },
+      { internalType: "bytes32", name: "merkleRoot", type: "bytes32" },
+      { internalType: "uint256", name: "batchSize", type: "uint256" },
+      { internalType: "address", name: "proposer", type: "address" },
+      { internalType: "address", name: "approver", type: "address" },
+      { internalType: "uint8", name: "status", type: "uint8" },
+      { internalType: "uint256", name: "proposedAt", type: "uint256" },
+      { internalType: "uint256", name: "approvedAt", type: "uint256" },
+    ],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
+    inputs: [
       { internalType: "bytes32", name: "role", type: "bytes32" },
       { internalType: "address", name: "account", type: "address" },
     ],
@@ -155,10 +240,49 @@ export const CONTRACT_ABI = [
     stateMutability: "view",
     type: "function",
   },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, internalType: "bytes32", name: "batchId", type: "bytes32" },
+      { indexed: true, internalType: "uint256", name: "universityCode", type: "uint256" },
+      { indexed: true, internalType: "bytes32", name: "merkleRoot", type: "bytes32" },
+      { indexed: false, internalType: "uint256", name: "batchSize", type: "uint256" },
+      { indexed: false, internalType: "address", name: "proposer", type: "address" },
+    ],
+    name: "BatchProposed",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, internalType: "bytes32", name: "batchId", type: "bytes32" },
+      { indexed: true, internalType: "bytes32", name: "merkleRoot", type: "bytes32" },
+      { indexed: true, internalType: "uint256", name: "universityCode", type: "uint256" },
+      { indexed: false, internalType: "uint256", name: "batchSize", type: "uint256" },
+      { indexed: false, internalType: "address", name: "proposer", type: "address" },
+      { indexed: false, internalType: "address", name: "approver", type: "address" },
+      { indexed: false, internalType: "uint256", name: "timestamp", type: "uint256" },
+    ],
+    name: "MerkleBatchAnchored",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      { indexed: true, internalType: "bytes32", name: "certHash", type: "bytes32" },
+      { indexed: false, internalType: "string", name: "certId", type: "string" },
+      { indexed: true, internalType: "uint256", name: "universityCode", type: "uint256" },
+      { indexed: false, internalType: "string", name: "reason", type: "string" },
+      { indexed: true, internalType: "address", name: "revoker", type: "address" },
+      { indexed: false, internalType: "uint256", name: "timestamp", type: "uint256" },
+    ],
+    name: "CertificateRevoked",
+    type: "event",
+  },
 ] as const;
 
 export const CONTRACT_ADDRESS_ARBITRUM_SEPOLIA =
-  "0x35Fa2DbBeA215E9110B6e80b2A6dE58f5C01009e" as `0x${string}`;
+  "0x35Fa2dbBea215e9110b6e80B2A6dE58F5c01009E" as `0x${string}`;
 
 export function getUniversityByCode(code: number): University | undefined {
   return SUPPORTED_UNIVERSITIES.find((u) => u.code === code);
@@ -381,34 +505,88 @@ export async function verifyDocument(query: {
   extractedText?: string;
   proof?: string;
   redacted?: string;
+  mode?: "DEMO" | "TESTNET";
 }): Promise<VerificationResult> {
-  // Simulate cryptographic verification delay
-  await new Promise((r) => setTimeout(r, 600));
-
-  const allCerts = getAllCertificates();
   const isCgpaRedacted = query.redacted === "cgpa";
 
-  // 1. Check if self-contained portable proof is provided
+  // 1. Try authoritative persistent backend + on-chain verification first
+  try {
+    const res = await fetch("/api/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: query.id,
+        hash: query.hash,
+        fileHash: query.fileHash,
+        proof: query.proof,
+        redacted: query.redacted,
+      }),
+    });
+    const data = (await res.json()) as VerificationResult & { code?: string };
+
+    // If persistent DB & RPC returned a definitive verdict, return it directly
+    if (res.ok && data.status !== "UNABLE_TO_VERIFY") {
+      return {
+        ...data,
+        isCgpaRedacted: isCgpaRedacted || data.isCgpaRedacted,
+      };
+    }
+
+    // Never silently fall back to local demo data when TESTNET mode is active or DB is configured but RPC failed
+    if (query.mode === "TESTNET" || data.code !== "DB_UNCONFIGURED") {
+      return {
+        status: data.status || "UNABLE_TO_VERIFY",
+        certificate: data.certificate,
+        calculatedHash: data.calculatedHash,
+        isPortableProof: data.isPortableProof,
+        isCgpaRedacted: isCgpaRedacted || data.isCgpaRedacted,
+        telemetry: data.telemetry,
+        message:
+          data.message ||
+          "Unable to reach persistent database or blockchain RPC.",
+      };
+    }
+  } catch {
+    if (query.mode === "TESTNET") {
+      return {
+        status: "UNABLE_TO_VERIFY",
+        message:
+          "Unable to reach verification API or blockchain RPC. Check your network connection and try again.",
+        telemetry: {
+          fileReceived: true,
+          sha256Computed: Boolean(query.fileHash || query.hash),
+          recordLocated: false,
+          merkleChecked: "NOT_BATCHED",
+          blockchainChecked: "UNAVAILABLE",
+          revocationChecked: "UNKNOWN",
+        },
+      };
+    }
+  }
+
+  // 2. Explicit isolated DEMO mode fallback when persistent DB is not configured
+  const allCerts = getAllCertificates();
+
   if (query.proof) {
     const decoded = decodePortableProof(query.proof);
     if (decoded) {
       const { cert, isCgpaRedacted: proofRedacted } = decoded;
-      // If not present in local storage, cache this authentic record locally for subsequent interactions
-      const existingMatch = allCerts.find(
-        (c) => c.id.toLowerCase() === cert.id.toLowerCase()
-      );
-      if (!existingMatch && cert.isValid) {
-        saveCertificates([cert, ...allCerts]);
-      }
-
       if (!cert.isValid) {
         return {
           status: "REVOKED",
           certificate: cert,
           message:
-            "This academic credential was officially revoked by the issuing university authority.",
+            "[Isolated Demo Mode] Portable proof indicates this credential was revoked.",
           isPortableProof: true,
           isCgpaRedacted: isCgpaRedacted || proofRedacted,
+          telemetry: {
+            fileReceived: true,
+            sha256Computed: true,
+            recordLocated: true,
+            merkleChecked: "NOT_BATCHED",
+            blockchainChecked: "SIMULATED_DEMO",
+            revocationChecked: "REVOKED",
+          },
         };
       }
 
@@ -418,13 +596,20 @@ export async function verifyDocument(query: {
         calculatedHash: cert.digitalFingerprint,
         isPortableProof: true,
         isCgpaRedacted: isCgpaRedacted || proofRedacted,
+        telemetry: {
+          fileReceived: true,
+          sha256Computed: true,
+          recordLocated: true,
+          merkleChecked: "NOT_BATCHED",
+          blockchainChecked: "SIMULATED_DEMO",
+          revocationChecked: "ACTIVE",
+        },
         message:
-          "Official academic credential verified via portable cryptographic proof.",
+          "[Isolated Demo Mode] Portable proof decoded locally (DB not configured; not verified on-chain).",
       };
     }
   }
 
-  // 2. Direct Certificate ID lookup
   if (query.id) {
     const cert = allCerts.find(
       (c) => c.id.toLowerCase() === query.id?.trim().toLowerCase()
@@ -435,8 +620,16 @@ export async function verifyDocument(query: {
           status: "REVOKED",
           certificate: cert,
           message:
-            "This academic credential was officially revoked by the issuing university authority.",
+            "[Isolated Demo Mode] Credential is marked REVOKED in local demo storage.",
           isCgpaRedacted,
+          telemetry: {
+            fileReceived: true,
+            sha256Computed: Boolean(query.fileHash || query.hash),
+            recordLocated: true,
+            merkleChecked: "NOT_BATCHED",
+            blockchainChecked: "SIMULATED_DEMO",
+            revocationChecked: "REVOKED",
+          },
         };
       }
       return {
@@ -444,13 +637,20 @@ export async function verifyDocument(query: {
         certificate: cert,
         calculatedHash: cert.digitalFingerprint,
         isCgpaRedacted,
+        telemetry: {
+          fileReceived: true,
+          sha256Computed: true,
+          recordLocated: true,
+          merkleChecked: "NOT_BATCHED",
+          blockchainChecked: "SIMULATED_DEMO",
+          revocationChecked: "ACTIVE",
+        },
         message:
-          "Official academic credential verified with university registry ledger.",
+          "[Isolated Demo Mode] Matched local demo seed record (configure SUPABASE_URL + RPC for live persistence).",
       };
     }
   }
 
-  // 3. Direct Hash / Digital Fingerprint lookup
   const targetHash = (query.hash || query.fileHash)?.trim().toLowerCase();
   if (targetHash) {
     const cert = allCerts.find(
@@ -467,8 +667,16 @@ export async function verifyDocument(query: {
           certificate: cert,
           calculatedHash: targetHash,
           isCgpaRedacted,
+          telemetry: {
+            fileReceived: true,
+            sha256Computed: true,
+            recordLocated: true,
+            merkleChecked: "NOT_BATCHED",
+            blockchainChecked: "SIMULATED_DEMO",
+            revocationChecked: "REVOKED",
+          },
           message:
-            "Certificate identified on registry, but status is currently REVOKED by the institution.",
+            "[Isolated Demo Mode] Certificate is marked REVOKED in local demo storage.",
         };
       }
       return {
@@ -476,23 +684,46 @@ export async function verifyDocument(query: {
         certificate: cert,
         calculatedHash: targetHash,
         isCgpaRedacted,
+        telemetry: {
+          fileReceived: true,
+          sha256Computed: true,
+          recordLocated: true,
+          merkleChecked: "NOT_BATCHED",
+          blockchainChecked: "SIMULATED_DEMO",
+          revocationChecked: "ACTIVE",
+        },
         message:
-          "Digital fingerprint mathematically matches the immutable university registry entry.",
+          "[Isolated Demo Mode] SHA-256 fingerprint matched local demo storage.",
       };
     }
 
-    // Hash not found -> Could be tampered or unregistered document
     return {
       status: "TAMPERED",
       calculatedHash: targetHash,
       targetId: query.id,
+      telemetry: {
+        fileReceived: true,
+        sha256Computed: true,
+        recordLocated: false,
+        merkleChecked: "NOT_BATCHED",
+        blockchainChecked: "FAILED",
+        revocationChecked: "UNKNOWN",
+      },
       message:
-        "Digital fingerprint verification failed: The cryptographic fingerprint of this document does not match any official record in the registry. This indicates potential grade modification or an unauthorized document.",
+        "Digital fingerprint verification failed: no matching record was found.",
     };
   }
 
   return {
     status: "NOT_FOUND",
+    telemetry: {
+      fileReceived: true,
+      sha256Computed: false,
+      recordLocated: false,
+      merkleChecked: "NOT_BATCHED",
+      blockchainChecked: "FAILED",
+      revocationChecked: "UNKNOWN",
+    },
     message: "No credential record matches the provided identifier or file.",
   };
 }

@@ -1,5 +1,56 @@
-import type { Certificate } from "@/types";
+import type { Certificate, QrPayloadV3 } from "@/types";
 import { computeDigitalFingerprint } from "./crypto";
+
+export const PRIVACY_DISCLOSURE_NOTICE = {
+  uiHide:
+    "Hiding CGPA masks your grade inside the FileOk UI and omits it from generated share links.",
+  pdfRedact:
+    "Previously downloaded PDFs or unencrypted copies retain whatever text was rendered when created.",
+  documentAccess:
+    "To prevent unauthorized access to an original file on public IPFS, encrypt it client-side with AES-GCM and keep the key separate from QR payloads and the blockchain.",
+} as const;
+
+/**
+ * Generates a versioned, non-sensitive QR reference payload (never embeds CGPA or PII).
+ */
+export function encodeQrReferenceV3(params: {
+  certId: string;
+  institutionCode: number;
+  chainId: number;
+  contractAddress: `0x${string}`;
+  batchId?: string;
+  merkleRoot?: string;
+}): string {
+  const payload: QrPayloadV3 = {
+    v: 3,
+    certId: params.certId,
+    institutionCode: params.institutionCode,
+    chainId: params.chainId,
+    contractAddress: params.contractAddress,
+    ...(params.batchId ? { batchId: params.batchId } : {}),
+    ...(params.merkleRoot ? { merkleRoot: params.merkleRoot } : {}),
+  };
+  return JSON.stringify(payload);
+}
+
+export function decodeQrReferenceV3(raw: string): QrPayloadV3 | null {
+  try {
+    const parsed = JSON.parse(raw.trim()) as Partial<QrPayloadV3>;
+    if (
+      parsed &&
+      parsed.v === 3 &&
+      typeof parsed.certId === "string" &&
+      typeof parsed.institutionCode === "number" &&
+      typeof parsed.chainId === "number" &&
+      typeof parsed.contractAddress === "string"
+    ) {
+      return parsed as QrPayloadV3;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Generates a random cryptographic hex salt.

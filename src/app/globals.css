@@ -89,6 +89,83 @@ body {
   animation: qr-scan-line 2.2s ease-in-out infinite;
 }
 
+@keyframes stagger-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.animate-stagger-in {
+  animation: stagger-fade-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.animate-badge-pop {
+  animation: badge-pop 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes step-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+}
+.animate-step-ring {
+  animation: step-ring 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.card-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.12);
+}
+.card-interactive:active {
+  transform: translateY(0) scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-pulse-subtle,
+  .animate-tab-fade,
+  .animate-sheet-up,
+  .animate-qr-scan,
+  .animate-stagger-in,
+  .animate-badge-pop,
+  .animate-step-ring {
+    animation: none !important;
+  }
+  .card-interactive {
+    transition: none !important;
+  }
+  .card-interactive:hover,
+  .card-interactive:active {
+    transform: none !important;
+  }
+}
+
 .scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;

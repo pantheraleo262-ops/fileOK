@@ -104,6 +104,7 @@ function RevealOnScroll({
 
 export default function HowItWorksPage() {
   const [activeStage, setActiveStage] = useState(0);
+  const [activeArchNode, setActiveArchNode] = useState(0);
   const [hashInput, setHashInput] = useState(
     "Rahul Sharma — B.Tech CSE — CGPA 8.85"
   );
@@ -409,6 +410,117 @@ export default function HowItWorksPage() {
               >
                 Next <ArrowRight className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+        </RevealOnScroll>
+
+        {/* System Architecture & Data-Flow Representation */}
+        <RevealOnScroll className="space-y-5">
+          <div className="text-center max-w-2xl mx-auto space-y-1.5">
+            <h2 className="text-2xl font-bold text-[#0F172A]">
+              End-to-End Architecture Representation
+            </h2>
+            <p className="text-xs sm:text-sm text-[#64748B]">
+              Click any node in the hybrid pipeline to see where credentials,
+              hashes, encrypted PDFs, and blockchain proofs live.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-7 shadow-xs space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {[
+                {
+                  title: "Browser Client",
+                  sub: "SHA-256 & AES-GCM",
+                  role: "Computes deterministic SHA-256 digests and encrypts sensitive files client-side before upload—never exposing raw academic documents during verification.",
+                  tone: "border-blue-300 bg-blue-50 text-blue-900",
+                },
+                {
+                  title: "Next.js APIs",
+                  sub: "Auth, Batch, Verify",
+                  role: "Stateless route handlers enforce scrypt/HMAC sessions, rate limits, batch idempotency, and cryptographic verification without exposing private service keys.",
+                  tone: "border-slate-300 bg-slate-50 text-slate-900",
+                },
+                {
+                  title: "PostgreSQL",
+                  sub: "Supabase + RLS",
+                  role: "Persists institution members, two-person approval state, Merkle proofs, issued certificates, revocations, and immutable audit logs.",
+                  tone: "border-emerald-300 bg-emerald-50 text-emerald-900",
+                },
+                {
+                  title: "Pinata IPFS",
+                  sub: "Encrypted Blobs",
+                  role: "Stores AES-256-GCM encrypted credential artifacts (never plaintext PII) and returns content-addressed CIDs pinned into batch metadata.",
+                  tone: "border-indigo-300 bg-indigo-50 text-indigo-900",
+                },
+                {
+                  title: "Arbitrum RPC",
+                  sub: "viem Verification",
+                  role: "Connects Next.js APIs and Registrar wallets to EVM nodes to read Merkle roots, parse logs, and fail closed if the network is unreachable.",
+                  tone: "border-amber-300 bg-amber-50 text-amber-900",
+                },
+                {
+                  title: "Smart Contract",
+                  sub: "CertificateRegistry",
+                  role: "On-chain Solidity contract enforcing institution-scoped RBAC, two-person approval, replay guards, Merkle inclusion checks, and revocation.",
+                  tone: "border-purple-300 bg-purple-50 text-purple-900",
+                },
+              ].map((node, i) => (
+                <button
+                  key={node.title}
+                  type="button"
+                  onClick={() => setActiveArchNode(i)}
+                  className={`p-3 rounded-xl border text-left transition-all duration-150 card-interactive cursor-pointer ${
+                    activeArchNode === i
+                      ? `${node.tone} ring-2 ring-blue-500/30`
+                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                  }`}
+                >
+                  <div className="text-[10px] font-mono opacity-70">
+                    Layer 0{i + 1}
+                  </div>
+                  <div className="text-xs font-bold mt-0.5 truncate">
+                    {node.title}
+                  </div>
+                  <div className="text-[10px] opacity-80 truncate">
+                    {node.sub}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs sm:text-sm text-[#334155] leading-relaxed animate-tab-fade">
+              {[
+                "Browser Client: Computes deterministic SHA-256 digests and encrypts sensitive files client-side before upload—never exposing raw academic documents during verification.",
+                "Next.js APIs: Stateless route handlers enforce scrypt/HMAC sessions, rate limits, batch idempotency, and cryptographic verification without exposing private service keys.",
+                "PostgreSQL / Supabase: Persists institution members, two-person approval state, Merkle proofs, issued certificates, revocations, and immutable audit logs.",
+                "Pinata IPFS: Stores AES-256-GCM encrypted credential artifacts (never plaintext PII) and returns content-addressed CIDs pinned into batch metadata.",
+                "Arbitrum Sepolia RPC (viem): Connects Next.js APIs and Registrar wallets to EVM nodes to verify receipts, parse logs, and fail closed if the network is unreachable.",
+                "CertificateRegistry.sol: On-chain Solidity contract enforcing institution-scoped RBAC, two-person approval, replay guards, Merkle inclusion checks, and revocation.",
+              ][activeArchNode]}
+            </div>
+
+            {/* Dual-Flow Visual Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div className="p-4 rounded-xl bg-blue-50/40 border border-blue-200 space-y-2">
+                <div className="text-xs font-bold text-blue-900 uppercase tracking-wider">
+                  Issuance Governance Flow
+                </div>
+                <p className="text-xs text-[#334155] leading-relaxed font-mono">
+                  Clerk CSV/Form → SHA-256 + Merkle Tree → DB Pending Batch →
+                  Distinct Registrar Approve → Blockchain Tx Receipt →
+                  Confirmed Certificates
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-emerald-50/40 border border-emerald-200 space-y-2">
+                <div className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+                  Public Verification Flow
+                </div>
+                <p className="text-xs text-[#334155] leading-relaxed font-mono">
+                  Drop PDF / Scan QR → Local SHA-256 → DB Lookup → Merkle Proof
+                  Check → Blockchain Contract + Revocation Check → Clear Verdict
+                </p>
+              </div>
             </div>
           </div>
         </RevealOnScroll>

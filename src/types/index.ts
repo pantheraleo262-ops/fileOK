@@ -77,7 +77,32 @@ export interface PendingApproval {
   }>;
 }
 
-export type VerificationStatus = "AUTHENTIC" | "TAMPERED" | "REVOKED" | "NOT_FOUND";
+export type VerificationStatus =
+  | "AUTHENTIC"
+  | "VALID"
+  | "TAMPERED"
+  | "REVOKED"
+  | "NOT_FOUND"
+  | "UNABLE_TO_VERIFY";
+
+export interface QrPayloadV3 {
+  v: 3;
+  certId: string;
+  institutionCode: number;
+  batchId?: string;
+  chainId: number;
+  contractAddress: `0x${string}`;
+  merkleRoot?: string;
+}
+
+export interface VerificationTelemetry {
+  fileReceived: boolean;
+  sha256Computed: boolean;
+  recordLocated: boolean;
+  merkleChecked: "PASSED" | "FAILED" | "NOT_BATCHED";
+  blockchainChecked: "VERIFIED_ONCHAIN" | "SIMULATED_DEMO" | "UNAVAILABLE" | "FAILED";
+  revocationChecked: "ACTIVE" | "REVOKED" | "UNKNOWN";
+}
 
 export interface VerificationResult {
   status: VerificationStatus;
@@ -87,6 +112,7 @@ export interface VerificationResult {
   message: string;
   isPortableProof?: boolean;
   isCgpaRedacted?: boolean;
+  telemetry?: VerificationTelemetry;
   details?: {
     tamperedField?: string;
     originalValue?: string;

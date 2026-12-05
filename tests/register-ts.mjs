@@ -23,6 +23,10 @@ function resolveTsFile(candidatePath) {
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "next/server") {
+      return nextResolve("next/server.js", context);
+    }
+
     if (specifier.startsWith("@/")) {
       const target = path.join(srcDir, specifier.slice(2));
       const resolvedUrl = resolveTsFile(target);

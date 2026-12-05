@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import Papa from "papaparse";
 import {
   Building2,
@@ -38,7 +38,28 @@ import {
 } from "@/lib/registry";
 import { generateCertificatePDF } from "@/lib/pdfGenerator";
 import { canonicalizeCredential, computeDigitalFingerprint } from "@/lib/crypto";
+import { encryptBytesAesGcm } from "@/lib/encryption";
+import {
+  connectBrowserWallet,
+  proposeBatchOnChain,
+  approveAndAnchorBatchOnChain,
+  batchIdToBytes32,
+  getContractAddress,
+  getPublicClient,
+  revokeCertificateOnChain,
+} from "@/lib/web3";
+import { CONTRACT_ABI } from "@/lib/registry";
 import { BottomSheet } from "./BottomSheet";
+
+interface AuthenticatedStaffSession {
+  memberId: string;
+  institutionId: string;
+  institutionName: string;
+  universityCode: number;
+  email: string;
+  displayName: string;
+  role: "CLERK" | "REGISTRAR" | "ADMIN";
+}
 
 interface UniversityPortalProps {
   mode?: ExecutionMode;
@@ -48,14 +69,25 @@ interface UniversityPortalProps {
     code: number;
     accessCode: string;
     name: string;
+    session?: AuthenticatedStaffSession;
   } | null;
 }
 
 export const UniversityPortal: React.FC<UniversityPortalProps> = ({
+  mode = "DEMO",
   authorizedInstitution,
 }) => {
+  const [authSession, setAuthSession] =
+    useState<AuthenticatedStaffSession | null>(
+      authorizedInstitution?.session || null
+    );
   const [selectedUniCode, setSelectedUniCode] = useState<number>(
-    authorizedInstitution?.code || 1042
+    authorizedInstitution?.session?.universityCode ||
+      authorizedInstitution?.code ||
+      1042
+  );
+  const [staffEmail, setStaffEmail] = useState(
+    authorizedInstitution?.session?.email || ""
   );
   const [staffPassword, setStaffPassword] = useState(
     authorizedInstitution?.accessCode || ""
@@ -64,6 +96,12 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     Boolean(authorizedInstitution)
   );
   const [portalNotice, setPortalNotice] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [isUploadingIpfs, setIsUploadingIpfs] = useState(false);
+  const [localAesKeyNotice, setLocalAesKeyNotice] = useState<string | null>(
+    null
+  );
   const [showAccessCodeDrawer, setShowAccessCodeDrawer] = useState(false);
   const [accessCodeInput, setAccessCodeInput] = useState("");
   const [accessCodeError, setAccessCodeError] = useState("");
@@ -72,8 +110,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     "single" | "bulk" | "queue" | "manage"
   >("single");
 
-  // Two-Person Governance Role (Clerk vs Registrar)
-  const [staffRole, setStaffRole] = useState<StaffRole>("REGISTRAR");
+  // Two-Person Governance Role (Locked to server role when authenticated)
+  const [staffRole, setStaffRole] = useState<StaffRole>(
+    authorizedInstitution?.session?.role === "CLERK" ? "CLERK" : "REGISTRAR"
+  );
   const [pendingQueue, setPendingQueue] = useState<PendingApproval[]>(() => typeof window !== "undefined" ? getPendingApprovals() : []);
   const [clerkNotice, setClerkNotice] = useState<string | null>(null);
   const [registrarNotice, setRegistrarNotice] = useState<string | null>(null);
@@ -116,9 +156,36 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
 
   // Manage / Revocation State
   const [searchManage, setSearchManage] = useState("");
+  const [managePage, setManagePage] = useState(0);
   const [revokingCertId, setRevokingCertId] = useState<string | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
   const [isRevoking, setIsRevoking] = useState(false);
+  const [rejectingItem, setRejectingItem] = useState<PendingApproval | null>(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState(
+    "Returned for revision: Discrepancy in course credits or graduation list."
+  );
+  const [serverBatches, setServerBatches] = useState<
+    Array<{
+      id: string;
+      status: string;
+      certificate_count: number;
+      proposer_email: string;
+      merkle_root: string;
+      tx_hash: string | null;
+      created_at: string;
+    }>
+  >([]);
+  const [auditLogs, setAuditLogs] = useState<
+    Array<{
+      id: string;
+      action: string;
+      actor_email: string;
+      record_ref: string;
+      created_at: string;
+    }>
+  >([]);
+  const [serverCerts, setServerCerts] = useState<Certificate[]>([]);
+  const [isReconcilingBatch, setIsReconcilingBatch] = useState<string | null>(null);
 
   const activeUniversity =
     getUniversityByCode(selectedUniCode) || SUPPORTED_UNIVERSITIES[0];
@@ -127,15 +194,168 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     setPendingQueue(getPendingApprovals());
   };
 
-  const handleStaffLogin = (e: React.FormEvent) => {
+  const syncServerDashboard = useCallback(async () => {
+    if (!authSession) return;
+    try {
+      const [batchRes, certRes] = await Promise.all([
+        fetch("/api/batches?include=audit"),
+        fetch("/api/certificates?scope=institution&limit=100&offset=0"),
+      ]);
+      if (batchRes.ok) {
+        const bData = await batchRes.json();
+        if (Array.isArray(bData.batches)) setServerBatches(bData.batches);
+        if (Array.isArray(bData.auditLogs)) setAuditLogs(bData.auditLogs);
+      }
+      if (certRes.ok) {
+        const cData = await certRes.json();
+        if (Array.isArray(cData.certificates)) {
+          setServerCerts(
+            cData.certificates.map((c: Record<string, unknown>) => ({
+              id: String(c.id),
+              digitalFingerprint: String(c.document_sha256),
+              studentName: String(c.student_name),
+              studentRoll: String(c.student_roll),
+              degree: String(c.degree),
+              graduationYear: Number(c.graduation_year),
+              cgpa: Number(c.cgpa),
+              honors: String(c.honors),
+              universityCode: Number(c.university_code),
+              universityName: String(c.university_name),
+              issuanceDate: String(c.created_at),
+              blockTimestamp: Math.floor(
+                new Date(String(c.created_at)).getTime() / 1000
+              ),
+              blockNumber: Number(c.block_number || 0),
+              institutionalSigner: String(c.institutional_signer) as `0x${string}`,
+              transactionId: String(c.tx_hash) as `0x${string}`,
+              isValid: c.issuance_status !== "REVOKED",
+              ipfsCid: c.ipfs_cid ? String(c.ipfs_cid) : undefined,
+              preparedBy: c.prepared_by ? String(c.prepared_by) : undefined,
+              approvedBy: c.approved_by ? String(c.approved_by) : undefined,
+            }))
+          );
+        }
+      }
+    } catch {
+      // Ignore transient dashboard sync failure
+    }
+  }, [authSession]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      if (active) {
+        void syncServerDashboard();
+      }
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [syncServerDashboard]);
+
+  const handleStaffLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoggedIn(true);
+    setAuthError(null);
+    if (!staffEmail.trim() || !staffPassword.trim()) {
+      setAuthError(
+        "Enter your institution access code or passcode and staff email."
+      );
+      return;
+    }
+
+    setIsAuthenticating(true);
+    try {
+      const res = await fetch("/api/institution/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: String(selectedUniCode),
+          email: staffEmail.trim(),
+          password: staffPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.authorized) {
+        setAuthError(
+          data.message ||
+            "That code doesn't match any institution — double-check with your admin"
+        );
+        return;
+      }
+      setAuthSession(data.session);
+      setStaffRole(data.session.role === "CLERK" ? "CLERK" : "REGISTRAR");
+      setIsLoggedIn(true);
+    } catch {
+      setAuthError("Authentication service unavailable. Check connectivity.");
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await fetch("/api/institution/auth", { method: "DELETE" });
+    } catch {
+      // Ignore network failures on logout
+    }
+    setAuthSession(null);
+    setIsLoggedIn(false);
+    setStaffPassword("");
   };
 
   const handleDemoBypass = (uniCode: number) => {
+    if (mode !== "DEMO") {
+      setAuthError(
+        "Demo bypass is disabled in Testnet/Production mode. Authenticate with your server-issued staff account."
+      );
+      return;
+    }
     setSelectedUniCode(uniCode);
-    setStaffPassword("admin-authorized-demo");
+    setStaffPassword("isolated-demo-mode");
+    setAuthSession(null);
     setIsLoggedIn(true);
+  };
+
+  const handleEncryptedIpfsUpload = async (file: File) => {
+    setIsUploadingIpfs(true);
+    setPortalNotice(null);
+    setLocalAesKeyNotice(null);
+    try {
+      const rawBytes = await file.arrayBuffer();
+      const { ciphertextWithIv, exportableKeyBase64Url } =
+        await encryptBytesAesGcm(rawBytes);
+
+      const encryptedBlob = new Blob([new Uint8Array(ciphertextWithIv)], {
+        type: "application/octet-stream",
+      });
+      const form = new FormData();
+      form.append("file", encryptedBlob, `${file.name}.enc`);
+      form.append("isEncrypted", "true");
+
+      const res = await fetch("/api/ipfs/upload", {
+        method: "POST",
+        headers: {
+          "x-idempotency-key": `${file.name}:${file.size}:${Date.now()}`,
+        },
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPortalNotice(data.error || "Pinata IPFS upload failed.");
+        return;
+      }
+      setIpfsCid(data.cid);
+      setLocalAesKeyNotice(
+        `Encrypted & pinned to IPFS (CID: ${data.cid}). Save your local AES-GCM key separately (never stored on-chain): ${exportableKeyBase64Url}`
+      );
+    } catch (err) {
+      setPortalNotice(
+        err instanceof Error ? err.message : "Failed to encrypt and upload file."
+      );
+    } finally {
+      setIsUploadingIpfs(false);
+    }
   };
 
   const handleAccessCodeSubmit = async (e: React.FormEvent) => {
@@ -173,7 +393,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   };
 
   // Exam Clerk submit single
-  const handleClerkSubmitSingle = (e: React.FormEvent) => {
+  const handleClerkSubmitSingle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentName.trim() || !studentRoll.trim()) {
       setPortalNotice("Please provide student full name and roll number.");
@@ -182,38 +402,81 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     setPortalNotice(null);
 
     const newReqId = `REQ-${activeUniversity.shortName}-${Date.now().toString().slice(-6)}`;
+    const recordPayload = {
+      studentName: studentName.trim(),
+      studentRoll: studentRoll.trim().toUpperCase(),
+      degree: degree.trim(),
+      graduationYear: Number(graduationYear),
+      cgpa: parseFloat(cgpa) || 8.0,
+      honors: honors.trim() || "Pass Division",
+      ipfsCid: ipfsCid.trim() || undefined,
+      isEncrypted: Boolean(localAesKeyNotice),
+    };
+
+    let resolvedId = newReqId;
+    if (authSession) {
+      try {
+        const res = await fetch("/api/batches", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": newReqId,
+          },
+          body: JSON.stringify({
+            idempotencyKey: newReqId,
+            records: [recordPayload],
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPortalNotice(data.error || "Failed to persist pending batch.");
+          return;
+        }
+        if (data.batch?.id) {
+          resolvedId = data.batch.id;
+        }
+      } catch {
+        setPortalNotice("Network error saving pending batch.");
+        return;
+      }
+    } else if (mode === "TESTNET") {
+      setPortalNotice(
+        "Sign in with a real Exam Clerk staff session before proposing credentials in Testnet mode."
+      );
+      return;
+    }
+
     const newPending: PendingApproval = {
-      id: newReqId,
+      id: resolvedId,
       type: "SINGLE",
-      preparedBy: "Exam Clerk (Academic Section)",
+      preparedBy: authSession?.email || "Exam Clerk (Academic Section)",
       submittedAt: new Date().toISOString(),
       universityCode: activeUniversity.code,
       universityName: activeUniversity.name,
       status: "PENDING",
-      singleRecord: {
-        studentName: studentName.trim(),
-        studentRoll: studentRoll.trim().toUpperCase(),
-        degree: degree.trim(),
-        graduationYear: Number(graduationYear),
-        cgpa: parseFloat(cgpa) || 8.0,
-        honors: honors.trim() || "Pass Division",
-        ipfsCid: ipfsCid.trim() || undefined,
-      },
+      singleRecord: recordPayload,
     };
 
     addPendingApproval(newPending);
     refreshQueue();
     setClerkNotice(
-      `Degree record for ${studentName.trim()} submitted to the Registrar Approval Queue (ID: ${newReqId}). Switch to "Registrar / Dean" view to sign off and anchor onto the blockchain.`
+      `Degree record for ${studentName.trim()} submitted to the Registrar Approval Queue (ID: ${resolvedId}). A separate Registrar account must sign off before issuance.`
     );
     setStudentName("");
     setStudentRoll("");
     setIpfsCid("");
+    setLocalAesKeyNotice(null);
   };
 
-  // Registrar direct issue
+  // Registrar direct issue (Demo mode only; Testnet enforces two-person queue approval)
   const handleSingleIssue = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === "TESTNET") {
+      setPortalNotice(
+        "Testnet mode enforces Two-Person Approval: submit via an Exam Clerk account and approve as a distinct Registrar in the Pending Approval Queue."
+      );
+      return;
+    }
     if (!studentName.trim() || !studentRoll.trim()) {
       setPortalNotice("Please provide student full name and roll number.");
       return;
@@ -250,33 +513,68 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   };
 
   // Exam Clerk submit batch
-  const handleClerkSubmitBatch = () => {
+  const handleClerkSubmitBatch = async () => {
     if (parsedRows.length === 0) return;
 
     const newReqId = `REQ-${activeUniversity.shortName}-BATCH-${Date.now().toString().slice(-5)}`;
+    const batchRecords = parsedRows.map((r) => ({
+      studentName: r.studentName,
+      studentRoll: r.studentRoll,
+      degree: r.degree,
+      graduationYear: r.graduationYear,
+      cgpa: r.cgpa,
+      honors: r.honors,
+      ipfsCid: r.ipfsCid,
+    }));
+
+    let resolvedId = newReqId;
+    if (authSession) {
+      try {
+        const res = await fetch("/api/batches", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": newReqId,
+          },
+          body: JSON.stringify({
+            idempotencyKey: newReqId,
+            records: batchRecords,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPortalNotice(data.error || "Failed to persist batch proposal.");
+          return;
+        }
+        if (data.batch?.id) {
+          resolvedId = data.batch.id;
+        }
+      } catch {
+        setPortalNotice("Network error saving batch proposal.");
+        return;
+      }
+    } else if (mode === "TESTNET") {
+      setPortalNotice(
+        "Sign in with a real Exam Clerk staff session before proposing batches in Testnet mode."
+      );
+      return;
+    }
+
     const newPending: PendingApproval = {
-      id: newReqId,
+      id: resolvedId,
       type: "BATCH",
-      preparedBy: "Exam Clerk (Academic Section)",
+      preparedBy: authSession?.email || "Exam Clerk (Academic Section)",
       submittedAt: new Date().toISOString(),
       universityCode: activeUniversity.code,
       universityName: activeUniversity.name,
       status: "PENDING",
-      batchRecords: parsedRows.map((r) => ({
-        studentName: r.studentName,
-        studentRoll: r.studentRoll,
-        degree: r.degree,
-        graduationYear: r.graduationYear,
-        cgpa: r.cgpa,
-        honors: r.honors,
-        ipfsCid: r.ipfsCid,
-      })),
+      batchRecords,
     };
 
     addPendingApproval(newPending);
     refreshQueue();
     setClerkNotice(
-      `Batch of ${parsedRows.length} graduate records submitted to Registrar Approval Queue (ID: ${newReqId}). Switch to "Registrar / Dean" view to sign off.`
+      `Batch of ${parsedRows.length} graduate records submitted to Registrar Approval Queue (ID: ${resolvedId}). A separate Registrar identity must approve.`
     );
     setParsedRows([]);
     setCsvFile(null);
@@ -285,20 +583,110 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   // Registrar approve pending request from queue
   const handleApproveQueueItem = async (item: PendingApproval) => {
     setIsProcessingApproval(item.id);
+    setPortalNotice(null);
     try {
+      if (authSession) {
+        const approveRes = await fetch("/api/batches", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ batchId: item.id, action: "approve" }),
+        });
+        const approveData = await approveRes.json();
+        if (!approveRes.ok) {
+          setPortalNotice(
+            approveData.error ||
+              "Second-person approval rejected by server authorization."
+          );
+          return;
+        }
+
+        if (mode === "TESTNET") {
+          const { walletClient, address } = await connectBrowserWallet();
+          await fetch("/api/batches", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ batchId: item.id, action: "submitting" }),
+          });
+          const batchSize = BigInt(approveData.batch.certificate_count || 1);
+          const merkleRoot = approveData.batch.merkle_root as `0x${string}`;
+          const publicClient = getPublicClient();
+          const proposalOnChain = await publicClient.readContract({
+            address: getContractAddress(),
+            abi: CONTRACT_ABI,
+            functionName: "batchProposals",
+            args: [batchIdToBytes32(item.id)],
+          });
+          const isPendingOnChain = Number(proposalOnChain[6]) === 1;
+          const { txHash } = isPendingOnChain
+            ? await approveAndAnchorBatchOnChain(
+                walletClient,
+                address,
+                item.id,
+                true
+              )
+            : await proposeBatchOnChain(
+                walletClient,
+                address,
+                item.id,
+                BigInt(authSession.universityCode),
+                merkleRoot,
+                batchSize
+              );
+          // Immediately persist submitted txHash before confirming receipt so transient outages remain recoverable
+          await fetch("/api/batches", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              batchId: item.id,
+              action: "submitting",
+              txHash,
+            }),
+          });
+          const confirmRes = await fetch("/api/batches", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              batchId: item.id,
+              action: "confirm",
+              txHash,
+            }),
+          });
+          const confirmData = await confirmRes.json();
+          if (!confirmRes.ok) {
+            setPortalNotice(
+              confirmData.error || "On-chain receipt confirmation failed."
+            );
+            void syncServerDashboard();
+            return;
+          }
+          setRegistrarNotice(
+            `Approved & confirmed on-chain (${txHash.slice(0, 14)}...)`
+          );
+          void syncServerDashboard();
+          return;
+        }
+      }
+
+      if (mode === "TESTNET" && !authSession) {
+        setPortalNotice(
+          "Sign in with a real Registrar session before broadcasting Testnet approvals."
+        );
+        return;
+      }
+
       if (item.type === "SINGLE" && item.singleRecord) {
         const cert = await issueCertificateRecord({
           ...item.singleRecord,
           universityCode: item.universityCode,
           preparedBy: item.preparedBy,
-          approvedBy: "Prof. S. K. Bansal (Registrar)",
+          approvedBy: authSession?.email || "Demo Registrar (Local Mode)",
         });
         updatePendingApprovalStatus(item.id, "APPROVED", {
-          approvedBy: "Prof. S. K. Bansal (Registrar)",
+          approvedBy: authSession?.email || "Demo Registrar (Local Mode)",
         });
         refreshQueue();
         setRegistrarNotice(
-          `Approved & Anchored Certificate ${cert.id} for ${cert.studentName} onto the Registry Ledger (Block #${cert.blockNumber})!`
+          `[Demo Mode] Approved & saved Certificate ${cert.id} locally (switch to Testnet + DB for on-chain persistence).`
         );
       } else if (item.type === "BATCH" && item.batchRecords) {
         const results = await issueBatchCertificates(
@@ -308,36 +696,96 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
           })),
           {
             preparedBy: item.preparedBy,
-            approvedBy: "Prof. S. K. Bansal (Registrar)",
+            approvedBy: authSession?.email || "Demo Registrar (Local Mode)",
           }
         );
         updatePendingApprovalStatus(item.id, "APPROVED", {
-          approvedBy: "Prof. S. K. Bansal (Registrar)",
+          approvedBy: authSession?.email || "Demo Registrar (Local Mode)",
         });
         refreshQueue();
         setRegistrarNotice(
-          `Approved & Anchored Batch of ${results.length} graduate degrees onto the Registry Ledger!`
+          `[Demo Mode] Approved & saved Batch of ${results.length} degrees locally.`
         );
       }
     } catch (e) {
       console.error(e);
-      setPortalNotice("Failed to approve and anchor pending request.");
+      setPortalNotice(
+        e instanceof Error
+          ? e.message
+          : "Failed to approve and anchor pending request."
+      );
     } finally {
       setIsProcessingApproval(null);
     }
   };
 
-  // Registrar reject pending request
+  // Registrar reject pending request (opens accessible sheet)
   const handleRejectQueueItem = (item: PendingApproval) => {
-    const reason =
-      prompt(
-        "Enter official reason for rejection / return:",
-        "Returned for revision: Discrepancy in course credits or graduation list."
-      ) || "Discrepancy in candidate records";
+    setRejectingItem(item);
+    setRejectReasonInput(
+      "Returned for revision: Discrepancy in course credits or graduation list."
+    );
+  };
 
-    updatePendingApprovalStatus(item.id, "REJECTED", { reason });
+  const handleConfirmReject = async () => {
+    if (!rejectingItem) return;
+    const reason =
+      rejectReasonInput.trim() || "Discrepancy in candidate records";
+    if (authSession) {
+      try {
+        const res = await fetch("/api/batches", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            batchId: rejectingItem.id,
+            action: "reject",
+            reason,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          setPortalNotice(data.error || "Failed to persist batch rejection.");
+          return;
+        }
+        void syncServerDashboard();
+      } catch {
+        setPortalNotice("Network error persisting batch rejection.");
+        return;
+      }
+    }
+    updatePendingApprovalStatus(rejectingItem.id, "REJECTED", { reason });
     refreshQueue();
-    setRegistrarNotice(`Request ${item.id} rejected and returned to Exam Clerk.`);
+    setRegistrarNotice(
+      `Request ${rejectingItem.id} rejected and returned to Exam Clerk.`
+    );
+    setRejectingItem(null);
+  };
+
+  const handleReconcileBatch = async (batchId: string, txHash?: string | null) => {
+    setIsReconcilingBatch(batchId);
+    setPortalNotice(null);
+    try {
+      const res = await fetch("/api/batches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batchId,
+          action: "reconcile",
+          ...(txHash ? { txHash } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPortalNotice(data.error || "Batch reconciliation pending RPC.");
+        return;
+      }
+      setRegistrarNotice(`Reconciled batch ${batchId} with on-chain receipt.`);
+      void syncServerDashboard();
+    } catch {
+      setPortalNotice("Network error during batch reconciliation.");
+    } finally {
+      setIsReconcilingBatch(null);
+    }
   };
 
   const handleDownloadSampleCSV = () => {
@@ -429,6 +877,12 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   };
 
   const handleAnchorBatch = async () => {
+    if (mode === "TESTNET") {
+      setPortalNotice(
+        "Testnet mode enforces Two-Person Approval: submit the CSV batch as Exam Clerk and approve as a distinct Registrar in the Pending Approval Queue."
+      );
+      return;
+    }
     if (parsedRows.length === 0) return;
     setIsAnchoringBatch(true);
 
@@ -473,27 +927,66 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     setIsRevoking(true);
     setPortalNotice(null);
     try {
+      if (mode === "TESTNET") {
+        const target = allCerts.find(
+          (c) => c.id.toLowerCase() === revokingCertId.trim().toLowerCase()
+        );
+        if (!target) {
+          setPortalNotice("Certificate fingerprint not found for revocation.");
+          return;
+        }
+        const { walletClient, address } = await connectBrowserWallet();
+        const { txHash } = await revokeCertificateOnChain(
+          walletClient,
+          address,
+          target.digitalFingerprint as `0x${string}`,
+          revokeReason.trim()
+        );
+        if (authSession) {
+          const revRes = await fetch("/api/certificates", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "revoke",
+              certificateId: target.id,
+              reason: revokeReason.trim(),
+              txHash,
+            }),
+          });
+          const revData = await revRes.json();
+          if (!revRes.ok) {
+            setPortalNotice(revData.error || "Database revocation sync failed.");
+            return;
+          }
+        }
+      }
+
       await revokeCertificateRecord(revokingCertId, revokeReason.trim());
       setRevokingCertId(null);
       setRevokeReason("");
     } catch (e) {
       console.error(e);
-      setPortalNotice("Failed to revoke certificate.");
+      setPortalNotice(
+        e instanceof Error ? e.message : "Failed to revoke certificate."
+      );
     } finally {
       setIsRevoking(false);
     }
   };
 
-  const allCerts = getAllCertificates();
+  const allCerts = authSession && serverCerts.length > 0 ? serverCerts : getAllCertificates();
   const universityCerts = allCerts.filter(
     (c) => c.universityCode === activeUniversity.code
   );
   const activeCount = universityCerts.filter((c) => c.isValid).length;
+  const revokedCount = universityCerts.filter((c) => !c.isValid).length;
 
   const pendingItemsForUni = pendingQueue.filter(
     (q) => q.status === "PENDING" && q.universityCode === activeUniversity.code
   );
-  const pendingCount = pendingItemsForUni.length;
+  const pendingCount = authSession
+    ? serverBatches.filter((b) => b.status === "PENDING_APPROVAL").length
+    : pendingItemsForUni.length;
 
   const filteredCerts = universityCerts.filter((c) => {
     const q = searchManage.toLowerCase();
@@ -503,6 +996,16 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
       c.id.toLowerCase().includes(q)
     );
   });
+  const MANAGE_PAGE_SIZE = 10;
+  const totalManagePages = Math.max(
+    1,
+    Math.ceil(filteredCerts.length / MANAGE_PAGE_SIZE)
+  );
+  const safeManagePage = Math.min(managePage, totalManagePages - 1);
+  const paginatedCerts = filteredCerts.slice(
+    safeManagePage * MANAGE_PAGE_SIZE,
+    (safeManagePage + 1) * MANAGE_PAGE_SIZE
+  );
 
   return (
     <div className="max-w-6xl mx-auto py-6 space-y-6">
@@ -554,22 +1057,42 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#0F0F0F] mb-1">
-                Staff Passcode
+                Staff Email (Clerk or Registrar Identity)
+              </label>
+              <input
+                type="email"
+                value={staffEmail}
+                onChange={(e) => setStaffEmail(e.target.value)}
+                placeholder="e.g. clerk@institution.edu"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all placeholder:text-[#909090]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0F0F0F] mb-1">
+                Staff Password
               </label>
               <input
                 type="password"
                 value={staffPassword}
                 onChange={(e) => setStaffPassword(e.target.value)}
-                placeholder="Enter authorized credential passcode"
+                placeholder="Enter staff password"
                 className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all placeholder:text-[#909090]"
               />
             </div>
 
+            {authError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
+                {authError}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all shadow-xs"
+              disabled={isAuthenticating}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all shadow-xs disabled:opacity-50"
             >
-              <span>Authenticate Staff Access</span>
+              <span>{isAuthenticating ? "Authenticating..." : "Sign In to Institution"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -720,7 +1243,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                 {universityCerts.length}
               </p>
               <span className="text-xs text-[#137333] font-medium">
-                {activeCount} Active in Good Standing
+                {activeCount} Active • {revokedCount} Revoked
               </span>
             </div>
 
@@ -788,42 +1311,57 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
               </div>
             </div>
 
-            {/* Role Switcher Pill */}
-            <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F2] border border-[#E5E5E5] text-xs shrink-0 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setStaffRole("CLERK");
-                  setClerkNotice(null);
-                  setRegistrarNotice(null);
-                }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 active:scale-95 ${
-                  staffRole === "CLERK"
-                    ? "bg-[#0F0F0F] text-white shadow-xs"
-                    : "text-[#606060] hover:text-[#0F0F0F] hover:bg-[#E5E5E5]"
-                }`}
-              >
-                <UserCheck className="w-3.5 h-3.5 text-amber-400" />
-                <span>Exam Clerk (Preparer)</span>
-              </button>
+            {/* Server-Locked Session Role vs Isolated Demo Role Switcher */}
+            {authSession ? (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs text-indigo-800 font-semibold">
+                  {authSession.email} • {authSession.role} (Server-Verified)
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="min-h-[36px] px-3 py-1.5 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-[#0F172A] cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F2] border border-[#E5E5E5] text-xs shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffRole("CLERK");
+                    setClerkNotice(null);
+                    setRegistrarNotice(null);
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 active:scale-95 ${
+                    staffRole === "CLERK"
+                      ? "bg-[#0F0F0F] text-white shadow-xs"
+                      : "text-[#606060] hover:text-[#0F0F0F] hover:bg-[#E5E5E5]"
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Exam Clerk (Demo)</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setStaffRole("REGISTRAR");
-                  setClerkNotice(null);
-                  setRegistrarNotice(null);
-                }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 active:scale-95 ${
-                  staffRole === "REGISTRAR"
-                    ? "bg-[#065FD4] text-white shadow-xs"
-                    : "text-[#606060] hover:text-[#0F0F0F] hover:bg-[#E5E5E5]"
-                }`}
-              >
-                <Award className="w-3.5 h-3.5 text-white" />
-                <span>Registrar / Dean (Approver)</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffRole("REGISTRAR");
+                    setClerkNotice(null);
+                    setRegistrarNotice(null);
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 active:scale-95 ${
+                    staffRole === "REGISTRAR"
+                      ? "bg-[#065FD4] text-white shadow-xs"
+                      : "text-[#606060] hover:text-[#0F0F0F] hover:bg-[#E5E5E5]"
+                  }`}
+                >
+                  <Award className="w-3.5 h-3.5 text-white" />
+                  <span>Registrar (Demo)</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Feedback Banners */}
@@ -1038,33 +1576,41 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                     </div>
                   </div>
 
-                  {/* Optional IPFS CID Field */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
+                  {/* Optional Encrypted IPFS CID Field */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                       <label className="text-xs font-semibold text-[#0F0F0F] flex items-center gap-1.5">
                         <Layers className="w-3.5 h-3.5 text-indigo-500" />
-                        <span>IPFS Document CID (Optional)</span>
+                        <span>Encrypted IPFS Document CID (Optional)</span>
                       </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setIpfsCid("QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco")
-                        }
-                        className="text-[11px] text-[#065FD4] hover:underline font-medium"
-                      >
-                        Fill Sample CID
-                      </button>
+                      <label className="text-[11px] text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-full font-semibold cursor-pointer">
+                        {isUploadingIpfs
+                          ? "Encrypting & Pinning..."
+                          : "Encrypt & Pin PDF (AES-GCM)"}
+                        <input
+                          type="file"
+                          accept=".pdf,image/png,image/jpeg"
+                          className="hidden"
+                          disabled={isUploadingIpfs}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void handleEncryptedIpfsUpload(file);
+                          }}
+                        />
+                      </label>
                     </div>
                     <input
                       type="text"
                       value={ipfsCid}
                       onChange={(e) => setIpfsCid(e.target.value)}
-                      placeholder="e.g. QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] text-[#0F0F0F] text-xs sm:text-sm focus:border-[#065FD4] focus:bg-white outline-none font-mono placeholder:text-[#909090]"
+                      placeholder="Pinned IPFS CID (e.g. bafy...)"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] text-[#0F0F0F] text-base md:text-xs font-mono focus:border-[#065FD4] focus:bg-white outline-none"
                     />
-                    <p className="text-[10px] text-[#606060] mt-1">
-                      Enables recruiters to view the original diploma on decentralized IPFS gateways.
-                    </p>
+                    {localAesKeyNotice && (
+                      <p className="text-[11px] font-mono text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 break-all">
+                        {localAesKeyNotice}
+                      </p>
+                    )}
                   </div>
 
                   {staffRole === "CLERK" ? (
@@ -1359,6 +1905,132 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Server Batch Lifecycle & Audit History */}
+              {authSession && (
+                <div className="pt-6 border-t border-[#E5E5E5] grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-bold text-[#0F0F0F]">
+                      Batch Transaction Lifecycle ({serverBatches.length})
+                    </h4>
+                    {serverBatches.length === 0 ? (
+                      <p className="text-xs text-[#606060] p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5]">
+                        No persisted issuance batches yet for this institution.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {serverBatches.map((b) => (
+                          <div
+                            key={b.id}
+                            className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5] flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-bold text-[#0F0F0F] truncate">
+                                {b.id}
+                              </div>
+                              <div className="text-[11px] text-[#606060]">
+                                {b.certificate_count} records • {b.proposer_email}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] font-mono text-[10px] font-bold">
+                                {b.status}
+                              </span>
+                              {(b.status === "SUBMITTING" || b.status === "FAILED") &&
+                                b.tx_hash && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleReconcileBatch(b.id, b.tx_hash)
+                                    }
+                                    disabled={isReconcilingBatch === b.id}
+                                    className="px-2.5 py-1 rounded-full bg-[#065FD4] text-white text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isReconcilingBatch === b.id
+                                      ? "Checking..."
+                                      : "Reconcile"}
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-bold text-[#0F0F0F]">
+                      Recent Institutional Audit Log ({auditLogs.length})
+                    </h4>
+                    {auditLogs.length === 0 ? (
+                      <p className="text-xs text-[#606060] p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5]">
+                        No server audit entries recorded yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {auditLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5] text-xs flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-bold text-[#065FD4] text-[11px]">
+                                {log.action}
+                              </div>
+                              <div className="text-[11px] text-[#606060] truncate">
+                                {log.actor_email} • {log.record_ref}
+                              </div>
+                            </div>
+                            <span className="text-[10px] text-[#64748B] shrink-0">
+                              {new Date(log.created_at).toLocaleTimeString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <BottomSheet
+                open={Boolean(rejectingItem)}
+                onClose={() => setRejectingItem(null)}
+                title="Reject Batch Submission"
+              >
+                {rejectingItem && (
+                  <div className="space-y-4">
+                    <p className="text-xs text-[#606060]">
+                      Enter the official reason for rejecting request{" "}
+                      <span className="font-mono font-bold text-[#0F0F0F]">
+                        {rejectingItem.id}
+                      </span>
+                      .
+                    </p>
+                    <textarea
+                      rows={3}
+                      value={rejectReasonInput}
+                      onChange={(e) => setRejectReasonInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] text-[#0F0F0F] text-sm outline-none focus:border-[#065FD4]"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRejectingItem(null)}
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#F2F2F2] text-xs font-semibold text-[#0F0F0F]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleConfirmReject()}
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#C5221F] text-white text-xs font-semibold"
+                      >
+                        Confirm Rejection
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </BottomSheet>
             </div>
           )}
 
@@ -1568,6 +2240,132 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                   ))}
                 </div>
               )}
+
+              {/* Server Batch Lifecycle & Audit History */}
+              {authSession && (
+                <div className="pt-6 border-t border-[#E5E5E5] grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-bold text-[#0F0F0F]">
+                      Batch Transaction Lifecycle ({serverBatches.length})
+                    </h4>
+                    {serverBatches.length === 0 ? (
+                      <p className="text-xs text-[#606060] p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5]">
+                        No persisted issuance batches yet for this institution.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {serverBatches.map((b) => (
+                          <div
+                            key={b.id}
+                            className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5] flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-bold text-[#0F0F0F] truncate">
+                                {b.id}
+                              </div>
+                              <div className="text-[11px] text-[#606060]">
+                                {b.certificate_count} records • {b.proposer_email}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] font-mono text-[10px] font-bold">
+                                {b.status}
+                              </span>
+                              {(b.status === "SUBMITTING" || b.status === "FAILED") &&
+                                b.tx_hash && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleReconcileBatch(b.id, b.tx_hash)
+                                    }
+                                    disabled={isReconcilingBatch === b.id}
+                                    className="px-2.5 py-1 rounded-full bg-[#065FD4] text-white text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isReconcilingBatch === b.id
+                                      ? "Checking..."
+                                      : "Reconcile"}
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-bold text-[#0F0F0F]">
+                      Recent Institutional Audit Log ({auditLogs.length})
+                    </h4>
+                    {auditLogs.length === 0 ? (
+                      <p className="text-xs text-[#606060] p-4 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5]">
+                        No server audit entries recorded yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {auditLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E5E5E5] text-xs flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-bold text-[#065FD4] text-[11px]">
+                                {log.action}
+                              </div>
+                              <div className="text-[11px] text-[#606060] truncate">
+                                {log.actor_email} • {log.record_ref}
+                              </div>
+                            </div>
+                            <span className="text-[10px] text-[#64748B] shrink-0">
+                              {new Date(log.created_at).toLocaleTimeString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <BottomSheet
+                open={Boolean(rejectingItem)}
+                onClose={() => setRejectingItem(null)}
+                title="Reject Batch Submission"
+              >
+                {rejectingItem && (
+                  <div className="space-y-4">
+                    <p className="text-xs text-[#606060]">
+                      Enter the official reason for rejecting request{" "}
+                      <span className="font-mono font-bold text-[#0F0F0F]">
+                        {rejectingItem.id}
+                      </span>
+                      .
+                    </p>
+                    <textarea
+                      rows={3}
+                      value={rejectReasonInput}
+                      onChange={(e) => setRejectReasonInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] text-[#0F0F0F] text-sm outline-none focus:border-[#065FD4]"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRejectingItem(null)}
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#F2F2F2] text-xs font-semibold text-[#0F0F0F]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleConfirmReject()}
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#C5221F] text-white text-xs font-semibold"
+                      >
+                        Confirm Rejection
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </BottomSheet>
             </div>
           )}
 
@@ -1605,7 +2403,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E5E5] text-[#0F0F0F]">
-                    {filteredCerts.map((cert) => (
+                    {paginatedCerts.map((cert) => (
                       <tr key={cert.id} className="hover:bg-[#F8F9FA]">
                         <td className="py-3 px-2.5 font-mono font-bold text-[#065FD4] whitespace-nowrap">
                           {cert.id}
@@ -1656,6 +2454,36 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                   </tbody>
                 </table>
               </div>
+
+              {filteredCerts.length > MANAGE_PAGE_SIZE && (
+                <div className="flex items-center justify-between text-xs text-[#606060] pt-1">
+                  <span>
+                    Page {safeManagePage + 1} of {totalManagePages}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setManagePage(Math.max(0, safeManagePage - 1))}
+                      disabled={safeManagePage === 0}
+                      className="min-h-[36px] px-3 py-1 rounded-full border border-[#E5E5E5] bg-white hover:bg-[#F8F9FA] disabled:opacity-40 font-semibold"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManagePage(
+                          Math.min(totalManagePages - 1, safeManagePage + 1)
+                        )
+                      }
+                      disabled={safeManagePage >= totalManagePages - 1}
+                      className="min-h-[36px] px-3 py-1 rounded-full border border-[#E5E5E5] bg-white hover:bg-[#F8F9FA] disabled:opacity-40 font-semibold"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Revocation Bottom Sheet Drawer */}
               <BottomSheet

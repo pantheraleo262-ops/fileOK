@@ -1,4 +1,4 @@
-import { Certificate, PendingApproval } from "@/types";
+import type { Certificate, PendingApproval } from "@/types";
 
 export const STORAGE_KEY = "fileok_registry_certificates_v2";
 export const LEGACY_STORAGE_KEY = "veridoc_registry_certificates_v2";

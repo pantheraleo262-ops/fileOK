@@ -23,6 +23,7 @@ import {
 import { Certificate, VerificationResult, ExecutionMode } from "@/types";
 import { verifyDocument } from "@/lib/registry";
 import { hashFile, extractCertMetadataFromText } from "@/lib/crypto";
+import { decodeQrReferenceV3 } from "@/lib/credential";
 import {
   generateCertificatePDF,
   generateHRClearanceReportPDF,
@@ -43,6 +44,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   initialHash,
   initialProof,
   initialRedacted,
+  mode = "DEMO",
   onNavigateToTamperLab,
 }) => {
   const [activeMethod, setActiveMethod] = useState<"file" | "camera" | "search">(
@@ -69,6 +71,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scannerContainerId = "html5qr-code-scanner";
   const scannerRef = useRef<unknown>(null);
+  const verifySeqRef = useRef(0);
 
   const handleExecuteVerification = useCallback(
     async (query: {
@@ -79,23 +82,29 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
       proof?: string;
       redacted?: string;
     }) => {
+      const seq = ++verifySeqRef.current;
       setIsVerifying(true);
       setVerificationResult(null);
 
       try {
-        const result = await verifyDocument(query);
+        const result = await verifyDocument({ ...query, mode });
+        if (seq !== verifySeqRef.current) return;
         setVerificationResult(result);
       } catch (err) {
+        if (seq !== verifySeqRef.current) return;
         console.error("Verification error:", err);
         setVerificationResult({
-          status: "NOT_FOUND",
-          message: "An error occurred while querying the official registry.",
+          status: "UNABLE_TO_VERIFY",
+          message:
+            "Unable to verify right now: network or blockchain RPC connectivity failed.",
         });
       } finally {
-        setIsVerifying(false);
+        if (seq === verifySeqRef.current) {
+          setIsVerifying(false);
+        }
       }
     },
-    []
+    [mode]
   );
 
   const stopCameraScanner = useCallback(async () => {
@@ -253,6 +262,33 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         { fps: 10, qrbox: { width: 250, height: 250 } },
         (decodedText) => {
           stopCameraScanner();
+          const qrV3 = decodeQrReferenceV3(decodedText);
+          if (qrV3) {
+            setSearchQuery(qrV3.certId);
+            handleExecuteVerification({ id: qrV3.certId });
+            return;
+          }
+          try {
+            if (decodedText.startsWith("http")) {
+              const url = new URL(decodedText);
+              const qId = url.searchParams.get("id") || undefined;
+              const qHash = url.searchParams.get("hash") || undefined;
+              const qProof = url.searchParams.get("proof") || undefined;
+              const qRedacted = url.searchParams.get("redacted") || undefined;
+              if (qId || qHash || qProof) {
+                setSearchQuery(qId || qHash || "");
+                handleExecuteVerification({
+                  id: qId,
+                  hash: qHash,
+                  proof: qProof,
+                  redacted: qRedacted,
+                });
+                return;
+              }
+            }
+          } catch {
+            // Fall through to metadata extraction
+          }
           const meta = extractCertMetadataFromText(decodedText);
           if (meta.id) {
             setSearchQuery(meta.id);
@@ -605,13 +641,217 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         </div>
       )}
 
+      {/* 7-Step Live Verification Journey */}
+      {(isVerifying || verificationResult) && (
+        <div
+          aria-label="Verification Journey"
+          className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-6 shadow-xs space-y-4 animate-stagger-in"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#065FD4]" />
+              <h3 className="text-xs sm:text-sm font-bold text-[#0F172A]">
+                7-Step Cryptographic Verification Journey
+              </h3>
+            </div>
+            <span
+              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                mode === "TESTNET"
+                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : "bg-emerald-50 text-emerald-700 border-emerald-200"
+              }`}
+            >
+              {mode === "TESTNET"
+                ? "Arbitrum Sepolia + DB"
+                : "Demo Sandbox Mode"}
+            </span>
+          </div>
+
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
+            {(() => {
+              const t = verificationResult?.telemetry;
+              const status = verificationResult?.status;
+              const isSuccess =
+                status === "AUTHENTIC" || status === "VALID";
+              const verdictLabel = isVerifying
+                ? "Evaluating..."
+                : isSuccess
+                  ? "VERIFIED"
+                  : status === "REVOKED"
+                    ? "REVOKED"
+                    : status === "TAMPERED"
+                      ? "INVALID"
+                      : status === "UNABLE_TO_VERIFY"
+                        ? "UNABLE TO VERIFY"
+                        : "NOT FOUND";
+
+              const steps = [
+                {
+                  num: 1,
+                  label: "Input Received",
+                  state: isVerifying
+                    ? "done"
+                    : t?.fileReceived
+                      ? "done"
+                      : "done",
+                  detail: fileName || searchQuery || "Credential query",
+                },
+                {
+                  num: 2,
+                  label: "SHA-256 Digest",
+                  state: isVerifying
+                    ? "active"
+                    : t?.sha256Computed || lastCalculatedFileHash
+                      ? "done"
+                      : "neutral",
+                  detail:
+                    lastCalculatedFileHash ||
+                    verificationResult?.calculatedHash
+                      ? "256-bit computed"
+                      : "Lookup by ID",
+                },
+                {
+                  num: 3,
+                  label: "Record Located",
+                  state: isVerifying
+                    ? "pending"
+                    : t?.recordLocated || Boolean(verificationResult?.certificate)
+                      ? "done"
+                      : "fail",
+                  detail: verificationResult?.certificate
+                    ? verificationResult.certificate.id
+                    : isVerifying
+                      ? "Searching registry"
+                      : "No match",
+                },
+                {
+                  num: 4,
+                  label: "Merkle Proof",
+                  state: isVerifying
+                    ? "pending"
+                    : t?.merkleChecked === "PASSED"
+                      ? "done"
+                      : t?.merkleChecked === "FAILED"
+                        ? "fail"
+                        : "neutral",
+                  detail:
+                    t?.merkleChecked === "PASSED"
+                      ? "Inclusion valid"
+                      : t?.merkleChecked === "FAILED"
+                        ? "Proof failed"
+                        : "Single / not batched",
+                },
+                {
+                  num: 5,
+                  label: "Blockchain Check",
+                  state: isVerifying
+                    ? "pending"
+                    : t?.blockchainChecked === "VERIFIED_ONCHAIN"
+                      ? "done"
+                      : t?.blockchainChecked === "SIMULATED_DEMO"
+                        ? "demo"
+                        : t?.blockchainChecked === "UNAVAILABLE"
+                          ? "warn"
+                          : "fail",
+                  detail:
+                    t?.blockchainChecked === "VERIFIED_ONCHAIN"
+                      ? "Arbitrum Sepolia ok"
+                      : t?.blockchainChecked === "SIMULATED_DEMO"
+                        ? "Simulated (Demo)"
+                        : t?.blockchainChecked === "UNAVAILABLE"
+                          ? "RPC unavailable"
+                          : isVerifying
+                            ? "Pending RPC"
+                            : "Not anchored",
+                },
+                {
+                  num: 6,
+                  label: "Revocation Check",
+                  state: isVerifying
+                    ? "pending"
+                    : t?.revocationChecked === "ACTIVE"
+                      ? "done"
+                      : t?.revocationChecked === "REVOKED"
+                        ? "warn"
+                        : "neutral",
+                  detail:
+                    t?.revocationChecked === "ACTIVE"
+                      ? "Active & clear"
+                      : t?.revocationChecked === "REVOKED"
+                        ? "Revoked by issuer"
+                        : "Unchecked",
+                },
+                {
+                  num: 7,
+                  label: "Final Result",
+                  state: isVerifying
+                    ? "pending"
+                    : isSuccess
+                      ? "done"
+                      : status === "REVOKED" || status === "UNABLE_TO_VERIFY"
+                        ? "warn"
+                        : "fail",
+                  detail: verdictLabel,
+                },
+              ];
+
+              return steps.map((step, idx) => {
+                const badgeClass =
+                  step.state === "done"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                    : step.state === "demo"
+                      ? "bg-blue-50 border-blue-200 text-blue-800"
+                      : step.state === "active"
+                        ? "bg-blue-50 border-blue-400 text-blue-900 animate-step-ring"
+                        : step.state === "warn"
+                          ? "bg-amber-50 border-amber-200 text-amber-900"
+                          : step.state === "fail"
+                            ? "bg-rose-50 border-rose-200 text-rose-800"
+                            : "bg-[#F8FAFC] border-[#E2E8F0] text-[#64748B]";
+                return (
+                  <li
+                    key={step.num}
+                    style={{ animationDelay: `${idx * 45}ms` }}
+                    className={`p-2.5 rounded-xl border transition-all duration-200 animate-stagger-in ${badgeClass}`}
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-mono font-bold opacity-80">
+                      <span>0{step.num}</span>
+                      <span>
+                        {step.state === "done"
+                          ? "OK"
+                          : step.state === "demo"
+                            ? "DEMO"
+                            : step.state === "active"
+                              ? "RUN"
+                              : step.state === "warn"
+                                ? "WARN"
+                                : step.state === "fail"
+                                  ? "FAIL"
+                                  : "—"}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-bold mt-1 truncate">
+                      {step.label}
+                    </div>
+                    <div className="text-[10px] opacity-85 truncate mt-0.5">
+                      {step.detail}
+                    </div>
+                  </li>
+                );
+              });
+            })()}
+          </ol>
+        </div>
+      )}
+
       {/* VERIFICATION RESULT CARD */}
       {verificationResult && !isVerifying && (
-        <div className="space-y-4">
-          {/* 1. AUTHENTIC (GREEN - #E6F4EA / #137333) */}
-          {verificationResult.status === "AUTHENTIC" &&
+        <div className="space-y-4 animate-stagger-in">
+          {/* 1. AUTHENTIC / VALID (GREEN - #E6F4EA / #137333) */}
+          {(verificationResult.status === "AUTHENTIC" ||
+            verificationResult.status === "VALID") &&
             verificationResult.certificate && (
-              <div className="rounded-2xl border border-[#CEEAD6] bg-white p-6 sm:p-8 shadow-xs hover:shadow-sm transition-all duration-200 space-y-6">
+              <div className="rounded-2xl border border-[#CEEAD6] bg-white p-6 sm:p-8 shadow-xs hover:shadow-sm transition-all duration-200 space-y-6 animate-badge-pop">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-[#E5E5E5] gap-4">
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-full bg-[#E6F4EA] flex items-center justify-center text-[#137333] shadow-xs">
@@ -771,6 +1011,19 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                   </div>
                 </div>
 
+                {/* Plain-English Recruiter Explanation */}
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 leading-relaxed">
+                  <strong className="font-bold">What this result means:</strong>{" "}
+                  This academic record matches the exact fingerprint signed by{" "}
+                  <strong>{verificationResult.certificate.universityName}</strong>
+                  , has not been altered since issuance, and is currently active
+                  (not revoked).
+                  {verificationResult.telemetry?.blockchainChecked ===
+                  "SIMULATED_DEMO"
+                    ? " Note: Checked inside Isolated Demo Sandbox with synthetic data — switch to Arbitrum Sepolia Testnet + Database for live on-chain confirmation."
+                    : ""}
+                </div>
+
                 {/* Cryptographic Ledger Record */}
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between text-[#606060] font-medium">
@@ -906,6 +1159,12 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                     graduation year modified) or was issued by an unauthorized
                     source.
                   </p>
+                  <p className="text-xs text-rose-900 bg-rose-50 border border-rose-200 rounded-xl p-3 mt-2">
+                    <strong>What this means for recruiters:</strong> Do not accept
+                    this document as proof of graduation until the candidate
+                    provides an unaltered official credential or the issuing
+                    registrar confirms the original record ID.
+                  </p>
                 </div>
               </div>
 
@@ -976,6 +1235,11 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                       ).toLocaleDateString()}
                     </p>
                   )}
+                  <p className="text-[11px] text-[#924f00] pt-1.5 border-t border-[#FEEFC3]/80">
+                    <strong>What this means:</strong> This degree existed once,
+                    but the university later withdrew its validity. Treat this
+                    credential as inactive.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#606060]">
@@ -1001,6 +1265,35 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
               <p className="text-xs text-[#606060] max-w-sm mx-auto">
                 {verificationResult.message}
               </p>
+              <p className="text-[11px] text-[#64748B] max-w-md mx-auto">
+                Double-check the Certificate ID format or ask the candidate for
+                their portable verification link or original PDF.
+              </p>
+            </div>
+          )}
+
+          {/* 5. UNABLE TO VERIFY (RPC / Database Outage — never confused with TAMPERED) */}
+          {verificationResult.status === "UNABLE_TO_VERIFY" && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 sm:p-8 text-center space-y-3">
+              <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+              <h3 className="text-base font-bold text-amber-950">
+                Unable to Verify — Network or Database Unavailable
+              </h3>
+              <p className="text-xs text-amber-900 max-w-md mx-auto">
+                {verificationResult.message}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  handleExecuteVerification({
+                    id: searchQuery || undefined,
+                    hash: lastCalculatedFileHash || undefined,
+                  })
+                }
+                className="min-h-[44px] px-5 py-2 rounded-full bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-semibold transition-all cursor-pointer"
+              >
+                Retry Verification
+              </button>
             </div>
           )}
         </div>

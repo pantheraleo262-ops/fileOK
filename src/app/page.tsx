@@ -105,12 +105,24 @@ function HomeContent() {
   // Inline flip state for Card 3 ("Institution Portal")
   const [isInstitutionFlipped, setIsInstitutionFlipped] = useState(false);
   const [accessCode, setAccessCode] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
   const [accessCodeError, setAccessCodeError] = useState<string | null>(null);
+  const [dbUnconfiguredForPortal, setDbUnconfiguredForPortal] = useState(false);
   const [isCheckingCode, setIsCheckingCode] = useState(false);
   const [authorizedInstitution, setAuthorizedInstitution] = useState<{
     code: number;
     accessCode: string;
     name: string;
+    session?: {
+      memberId: string;
+      institutionId: string;
+      institutionName: string;
+      universityCode: number;
+      email: string;
+      displayName: string;
+      role: "CLERK" | "REGISTRAR" | "ADMIN";
+    };
   } | null>(null);
 
   const dismissOnboarding = () => {
@@ -150,23 +162,40 @@ function HomeContent() {
   const handleInstitutionCodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = accessCode.trim();
-    if (!trimmed) {
-      setAccessCodeError("Please enter your institution access code.");
+    const email = staffEmail.trim();
+    if (!trimmed || !email || !staffPassword) {
+      setAccessCodeError(
+        "Enter institution code, staff email, and staff password."
+      );
       return;
     }
 
     setIsCheckingCode(true);
     setAccessCodeError(null);
+    setDbUnconfiguredForPortal(false);
     try {
       const res = await fetch("/api/institution/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: trimmed }),
+        body: JSON.stringify({
+          code: trimmed,
+          email,
+          password: staffPassword,
+        }),
       });
       const data = await res.json();
+      if (res.status === 503 && data.code === "DB_UNCONFIGURED") {
+        setDbUnconfiguredForPortal(true);
+        setAccessCodeError(
+          data.message ||
+            "Persistent database is not configured on this server."
+        );
+        return;
+      }
       if (!res.ok || !data.authorized) {
         setAccessCodeError(
-          "That code doesn't match any institution — double-check with your admin"
+          data.message ||
+            "That code doesn't match any institution — double-check with your admin"
         );
         return;
       }
@@ -175,11 +204,12 @@ function HomeContent() {
         code: data.institution?.universityCode || 1042,
         accessCode: trimmed,
         name: data.institution?.name || "Authorized Institution",
+        session: data.session,
       });
       setCurrentAction("institution");
     } catch {
       setAccessCodeError(
-        "Unable to reach the verification server right now. Check your connection and retry."
+        "Unable to reach the authentication server right now. Check your connection and retry."
       );
     } finally {
       setIsCheckingCode(false);
@@ -459,7 +489,7 @@ function HomeContent() {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="space-y-2">
                   <input
                     id="inline-institution-code"
                     type="text"
@@ -468,44 +498,61 @@ function HomeContent() {
                       setAccessCode(e.target.value);
                       if (accessCodeError) setAccessCodeError(null);
                     }}
-                    placeholder="e.g. UIET-KUK-2026"
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] focus:border-indigo-500 focus:bg-white text-base md:text-sm font-mono text-[#0F172A] outline-none"
+                    placeholder="Institution Code"
+                    className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] focus:border-indigo-500 focus:bg-white text-base md:text-xs font-mono text-[#0F172A] outline-none"
                   />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="email"
+                      value={staffEmail}
+                      onChange={(e) => {
+                        setStaffEmail(e.target.value);
+                        if (accessCodeError) setAccessCodeError(null);
+                      }}
+                      placeholder="Staff Email"
+                      className="w-1/2 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] focus:border-indigo-500 focus:bg-white text-base md:text-xs text-[#0F172A] outline-none"
+                    />
+                    <input
+                      type="password"
+                      value={staffPassword}
+                      onChange={(e) => {
+                        setStaffPassword(e.target.value);
+                        if (accessCodeError) setAccessCodeError(null);
+                      }}
+                      placeholder="Password"
+                      className="w-1/2 min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] focus:border-indigo-500 focus:bg-white text-base md:text-xs text-[#0F172A] outline-none"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={isCheckingCode}
-                    className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-semibold shrink-0 transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1"
+                    className="w-full min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1"
                   >
                     {isCheckingCode ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <span>Unlock</span>
+                      <span>Sign In &amp; Unlock</span>
                     )}
                   </button>
                 </div>
 
-                {accessCodeError ? (
-                  <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-2.5 py-2 flex items-start gap-1.5">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{accessCodeError}</span>
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[11px] text-[#64748B]">Demo codes:</span>
-                    {["UIET-KUK-2026", "ACME-HR-8841", "GDGC-DEMO-01"].map(
-                      (sample) => (
-                        <button
-                          key={sample}
-                          type="button"
-                          onClick={() => {
-                            setAccessCode(sample);
-                            setAccessCodeError(null);
-                          }}
-                          className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-mono cursor-pointer"
-                        >
-                          {sample}
-                        </button>
-                      )
+                {accessCodeError && (
+                  <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-2.5 py-2 space-y-1.5">
+                    <p className="flex items-start gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{accessCodeError}</span>
+                    </p>
+                    {dbUnconfiguredForPortal && mode === "DEMO" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsInstitutionFlipped(false);
+                          setCurrentAction("institution");
+                        }}
+                        className="text-[11px] font-semibold text-indigo-700 underline cursor-pointer"
+                      >
+                        Open Isolated Local Demo Portal →
+                      </button>
                     )}
                   </div>
                 )}

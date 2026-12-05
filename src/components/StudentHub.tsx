@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import QRCode from "qrcode";
 import {
   Download,
   Share2,
@@ -11,6 +12,7 @@ import {
   ArrowRight,
   LogOut,
   EyeOff,
+  QrCode,
 } from "lucide-react";
 import { Certificate } from "@/types";
 import {
@@ -18,7 +20,10 @@ import {
   getCertificateByRoll,
 } from "@/lib/registry";
 import { generateCertificatePDF } from "@/lib/pdfGenerator";
-import { generateVerificationUrl } from "@/lib/credential";
+import {
+  generateVerificationUrl,
+  PRIVACY_DISCLOSURE_NOTICE,
+} from "@/lib/credential";
 import { BottomSheet } from "./BottomSheet";
 
 export const StudentHub: React.FC = () => {
@@ -27,18 +32,85 @@ export const StudentHub: React.FC = () => {
   const [activeCertificate, setActiveCertificate] =
     useState<Certificate | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isLoadingCert, setIsLoadingCert] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
   const [showLinkedInModal, setShowLinkedInModal] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
-  const handleLogin = (e: React.FormEvent) => {
+  useEffect(() => {
+    let active = true;
+    if (!activeCertificate) {
+      return () => {
+        active = false;
+      };
+    }
+    const url = generateVerificationUrl(activeCertificate, {
+      hideCgpa: isPrivacyMode,
+    });
+    QRCode.toDataURL(url, {
+      width: 180,
+      margin: 1,
+      color: { dark: "#0F172A", light: "#FFFFFF" },
+    })
+      .then((dataUrl) => {
+        if (active) setQrDataUrl(dataUrl);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeCertificate, isPrivacyMode]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
 
     if (!rollNumber.trim()) {
       setErrorMessage("Please enter your official student roll number.");
       return;
+    }
+
+    setIsLoadingCert(true);
+    try {
+      const res = await fetch(
+        `/api/certificates?universityCode=${encodeURIComponent(selectedUniCode)}&studentRoll=${encodeURIComponent(rollNumber.trim())}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const dbCert = data?.certificates?.[0];
+        if (dbCert) {
+          setActiveCertificate({
+            id: dbCert.id,
+            digitalFingerprint: dbCert.document_sha256,
+            studentName: dbCert.student_name,
+            studentRoll: dbCert.student_roll,
+            degree: dbCert.degree,
+            graduationYear: dbCert.graduation_year,
+            cgpa: Number(dbCert.cgpa),
+            honors: dbCert.honors,
+            universityCode: dbCert.university_code,
+            universityName: dbCert.university_name,
+            issuanceDate: dbCert.created_at,
+            blockTimestamp: Math.floor(new Date(dbCert.created_at).getTime() / 1000),
+            blockNumber: dbCert.block_number || 0,
+            institutionalSigner: dbCert.institutional_signer,
+            transactionId: dbCert.tx_hash,
+            isValid: dbCert.issuance_status !== "REVOKED",
+            ipfsCid: dbCert.ipfs_cid || undefined,
+            preparedBy: dbCert.prepared_by,
+            approvedBy: dbCert.approved_by,
+          });
+          return;
+        }
+      }
+    } catch {
+      // Fall through to isolated Demo store when DB is not configured
+    } finally {
+      setIsLoadingCert(false);
     }
 
     const cert = getCertificateByRoll(selectedUniCode, rollNumber.trim());
@@ -169,9 +241,10 @@ export const StudentHub: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
+              disabled={isLoadingCert}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 disabled:opacity-50 text-white text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
             >
-              <span>Access My Credentials</span>
+              <span>{isLoadingCert ? "Checking Registry..." : "Access My Credentials"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -351,6 +424,15 @@ export const StudentHub: React.FC = () => {
               </div>
 
               {/* Signatures & Footer metadata */}
+              <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-left text-[11px] text-slate-700 space-y-1">
+                <div className="font-semibold text-blue-900">
+                  Privacy Scope (Hide CGPA Toggle):
+                </div>
+                <p>• {PRIVACY_DISCLOSURE_NOTICE.uiHide}</p>
+                <p>• {PRIVACY_DISCLOSURE_NOTICE.pdfRedact}</p>
+                <p>• {PRIVACY_DISCLOSURE_NOTICE.documentAccess}</p>
+              </div>
+
               <div className="pt-6 border-t border-[#E5E5E5] flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
                 <div>
                   <span className="text-[10px] text-[#606060] font-mono uppercase block">
@@ -358,6 +440,9 @@ export const StudentHub: React.FC = () => {
                   </span>
                   <span className="text-xs font-mono font-bold text-[#0F0F0F]">
                     {activeCertificate.id}
+                  </span>
+                  <span className="block text-[11px] text-[#137333] font-semibold mt-1">
+                    Status: {activeCertificate.isValid ? "Active & Verified" : "Revoked"}
                   </span>
                 </div>
 
@@ -370,6 +455,51 @@ export const StudentHub: React.FC = () => {
                     {activeCertificate.digitalFingerprint.slice(-10)}
                   </span>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Live QR Code & Privacy Share Card */}
+          <div className="rounded-2xl border border-[#E5E5E5] bg-white p-5 shadow-xs flex flex-col sm:flex-row items-center gap-5 animate-stagger-in">
+            <div className="shrink-0 p-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
+              {qrDataUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={qrDataUrl}
+                  alt="Portable Verification QR Code"
+                  className="w-28 h-28 rounded-lg"
+                />
+              ) : (
+                <div className="w-28 h-28 flex items-center justify-center text-[#94A3B8]">
+                  <QrCode className="w-8 h-8" />
+                </div>
+              )}
+            </div>
+            <div className="flex-1 space-y-2 text-center sm:text-left">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h3 className="text-sm font-bold text-[#0F0F0F]">
+                  Instant Recruiter QR Code
+                </h3>
+                <span
+                  className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${
+                    isPrivacyMode
+                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                      : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  }`}
+                >
+                  {isPrivacyMode ? "CGPA Redacted" : "Full Transcript Link"}
+                </span>
+              </div>
+              <p className="text-xs text-[#606060] leading-relaxed">
+                Employers can scan this QR with any smartphone or FileOk Scanner.{" "}
+                {isPrivacyMode
+                  ? "Privacy Mode is ON — your CGPA is omitted from the shared link."
+                  : "Toggle Hide CGPA above to mask numeric scores automatically."}
+              </p>
+              <div className="text-[11px] font-mono text-[#475569] truncate max-w-md mx-auto sm:mx-0">
+                Issued:{" "}
+                {new Date(activeCertificate.issuanceDate).toLocaleDateString()} •
+                Signer: {activeCertificate.institutionalSigner.slice(0, 10)}...
               </div>
             </div>
           </div>

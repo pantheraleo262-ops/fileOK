@@ -3,18 +3,26 @@ pragma solidity ^0.8.20;
 
 /**
  * @title CertificateRegistry
- * @dev Hardened multi-institution credential registry with native role-based access control,
- * replay protection, bounded batch validation, and Merkle root anchoring.
+ * @dev Hardened multi-institution credential registry with:
+ *  - Institution-scoped issuer & revoker permissions (no cross-institution privileges)
+ *  - Genuine on-chain two-person batch proposal & distinct second-approver execution
+ *  - Deterministic SHA-256 Merkle inclusion-proof verification matching frontend src/lib/merkle.ts
+ *  - Certificate, batch, and approval replay protection
+ *  - Legacy v1 single-record verification preserved alongside v2/v3 Merkle verification
  */
 contract CertificateRegistry {
-    // OpenZeppelin-style role identifiers (implemented natively with zero external imports)
     bytes32 public constant DEFAULT_ADMIN_ROLE = 0x00;
-    bytes32 public constant ISSUER_ROLE = keccak256("ISSUER_ROLE");
-    bytes32 public constant REVOKER_ROLE = keccak256("REVOKER_ROLE");
-
     uint256 public constant MAX_BATCH_SIZE = 200;
 
     address public owner;
+
+    enum ProposalStatus {
+        NONE,
+        PENDING_APPROVAL,
+        APPROVED,
+        EXECUTED,
+        REJECTED
+    }
 
     struct University {
         string name;
@@ -24,37 +32,89 @@ contract CertificateRegistry {
     }
 
     struct CertificateRecord {
-        bytes32 certHash;          // SHA-256 or Keccak256 fingerprint
-        uint256 universityCode;    // Institution registry code
-        string certId;             // Unique verifiable Certificate ID
+        bytes32 certHash;          // Document SHA-256 digest
+        uint256 universityCode;    // Scoped institution ID
+        string certId;             // Unique Certificate ID
         string studentRoll;        // Student / recipient identifier
         uint256 timestamp;         // Block timestamp of issuance
-        address signer;            // Authorized signer address
+        address signer;            // Authorized issuer / executor address
         bool isValid;              // False if revoked
-        string revocationReason;   // Public revocation reason
+        string revocationReason;   // Recorded revocation reason
+    }
+
+    struct BatchProposal {
+        bytes32 batchId;
+        uint256 universityCode;
+        bytes32 merkleRoot;
+        uint256 batchSize;
+        address proposer;
+        address approver;
+        ProposalStatus status;
+        uint256 proposedAt;
+        uint256 approvedAt;
     }
 
     struct MerkleBatchRecord {
+        bytes32 batchId;
         bytes32 merkleRoot;
         uint256 universityCode;
         uint256 batchSize;
         uint256 timestamp;
-        address signer;
+        address proposer;
+        address approver;
     }
 
-    mapping(bytes32 => mapping(address => bool)) private _roles;
+    // Admin role mapping (root governance)
+    mapping(bytes32 => mapping(address => bool)) private _adminRoles;
+
+    // Strictly institution-scoped authorization
     mapping(uint256 => University) public universities;
-    mapping(uint256 => mapping(address => bool)) public universityRevokers;
+    mapping(uint256 => mapping(address => bool)) public institutionIssuers;
+    mapping(uint256 => mapping(address => bool)) public institutionRegistrars;
+    mapping(uint256 => mapping(address => bool)) public institutionRevokers;
+
+    // Certificate & batch replay protection registries
     mapping(bytes32 => CertificateRecord) public certificates;
     mapping(string => bytes32) public certIdToHash;
+    mapping(bytes32 => BatchProposal) public batchProposals;
     mapping(bytes32 => MerkleBatchRecord) public merkleBatches;
+    mapping(bytes32 => bool) public revokedLeaves;
+    mapping(string => uint256) public revokedCertUniversity;
+    mapping(string => string) public certRevocationReasons;
     uint256[] public registeredUniversityCodes;
 
     // Events
     event RoleGranted(bytes32 indexed role, address indexed account, address indexed sender);
     event RoleRevoked(bytes32 indexed role, address indexed account, address indexed sender);
     event UniversityRegistered(uint256 indexed universityCode, string name, address indexed signer);
-    event UniversityRevokerUpdated(uint256 indexed universityCode, address indexed revoker, bool enabled);
+    event InstitutionRoleUpdated(
+        uint256 indexed universityCode,
+        address indexed account,
+        string roleName,
+        bool enabled
+    );
+    event BatchProposed(
+        bytes32 indexed batchId,
+        uint256 indexed universityCode,
+        bytes32 indexed merkleRoot,
+        uint256 batchSize,
+        address proposer
+    );
+    event BatchApproved(
+        bytes32 indexed batchId,
+        uint256 indexed universityCode,
+        address indexed approver,
+        bool approved
+    );
+    event MerkleBatchAnchored(
+        bytes32 indexed batchId,
+        bytes32 indexed merkleRoot,
+        uint256 indexed universityCode,
+        uint256 batchSize,
+        address proposer,
+        address approver,
+        uint256 timestamp
+    );
     event CertificateIssued(
         bytes32 indexed certHash,
         uint256 indexed universityCode,
@@ -64,64 +124,53 @@ contract CertificateRegistry {
         uint256 timestamp
     );
     event BatchIssued(uint256 indexed universityCode, uint256 count, uint256 timestamp);
-    event MerkleBatchAnchored(
-        bytes32 indexed merkleRoot,
+    event CertificateRevoked(
+        bytes32 indexed certHash,
+        string certId,
         uint256 indexed universityCode,
-        uint256 batchSize,
-        address indexed signer,
+        string reason,
+        address indexed revoker,
         uint256 timestamp
     );
-    event CertificateRevoked(bytes32 indexed certHash, string reason, address indexed revoker, uint256 timestamp);
 
-    modifier onlyRole(bytes32 role) {
-        require(_roles[role][msg.sender], "AccessControl: caller lacks required role");
+    modifier onlyAdmin() {
+        require(_adminRoles[DEFAULT_ADMIN_ROLE][msg.sender], "AccessControl: caller is not registry admin");
         _;
     }
 
-    modifier onlyUniversityIssuer(uint256 _universityCode) {
+    modifier onlyInstitutionIssuer(uint256 _universityCode) {
         University memory u = universities[_universityCode];
         require(u.isActive, "Institution registry inactive or unlisted");
         require(
-            msg.sender == u.authorizedSigner || _roles[ISSUER_ROLE][msg.sender] || _roles[DEFAULT_ADMIN_ROLE][msg.sender],
-            "Caller not authorized to issue for this institution"
+            msg.sender == u.authorizedSigner || institutionIssuers[_universityCode][msg.sender],
+            "InstitutionRBAC: caller not authorized issuer for this institution"
+        );
+        _;
+    }
+
+    modifier onlyInstitutionRegistrar(uint256 _universityCode) {
+        University memory u = universities[_universityCode];
+        require(u.isActive, "Institution registry inactive or unlisted");
+        require(
+            institutionRegistrars[_universityCode][msg.sender] || msg.sender == u.authorizedSigner,
+            "InstitutionRBAC: caller not authorized registrar for this institution"
         );
         _;
     }
 
     constructor() {
         owner = msg.sender;
-        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
-        _grantRole(ISSUER_ROLE, msg.sender);
-        _grantRole(REVOKER_ROLE, msg.sender);
+        _adminRoles[DEFAULT_ADMIN_ROLE][msg.sender] = true;
+        emit RoleGranted(DEFAULT_ADMIN_ROLE, msg.sender, msg.sender);
 
         // Seed default demo institution registries
-        _registerUniversity(1042, "Haryana State Tech University", msg.sender);
-        _registerUniversity(2091, "Delhi Technological University", msg.sender);
-        _registerUniversity(3054, "National Institute of Technology", msg.sender);
+        _registerUniversity(1042, "Institution 1042 Registry", msg.sender);
+        _registerUniversity(2091, "Institution 2091 Registry", msg.sender);
+        _registerUniversity(3054, "Institution 3054 Registry", msg.sender);
     }
 
     function hasRole(bytes32 role, address account) public view returns (bool) {
-        return _roles[role][account];
-    }
-
-    function grantRole(bytes32 role, address account) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        require(account != address(0), "Invalid zero address");
-        _grantRole(role, account);
-    }
-
-    function revokeRole(bytes32 role, address account) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        require(account != owner || role != DEFAULT_ADMIN_ROLE, "Cannot revoke root admin");
-        if (_roles[role][account]) {
-            _roles[role][account] = false;
-            emit RoleRevoked(role, account, msg.sender);
-        }
-    }
-
-    function _grantRole(bytes32 role, address account) internal {
-        if (!_roles[role][account]) {
-            _roles[role][account] = true;
-            emit RoleGranted(role, account, msg.sender);
-        }
+        return _adminRoles[role][account];
     }
 
     function _registerUniversity(uint256 _code, string memory _name, address _signer) internal {
@@ -138,7 +187,11 @@ contract CertificateRegistry {
             isActive: true,
             registeredAt: block.timestamp
         });
-        _grantRole(ISSUER_ROLE, _signer);
+
+        institutionIssuers[_code][_signer] = true;
+        institutionRegistrars[_code][_signer] = true;
+        institutionRevokers[_code][_signer] = true;
+
         emit UniversityRegistered(_code, _name, _signer);
     }
 
@@ -146,30 +199,119 @@ contract CertificateRegistry {
         uint256 _universityCode,
         string calldata _name,
         address _signer
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    ) external onlyAdmin {
         _registerUniversity(_universityCode, _name, _signer);
     }
 
-    function setUniversityRevoker(
-        uint256 _universityCode,
-        address _revoker,
-        bool _enabled
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setInstitutionIssuer(uint256 _universityCode, address _account, bool _enabled) external onlyAdmin {
         require(universities[_universityCode].isActive, "Institution registry inactive");
-        require(_revoker != address(0), "Invalid revoker address");
-        universityRevokers[_universityCode][_revoker] = _enabled;
-        emit UniversityRevokerUpdated(_universityCode, _revoker, _enabled);
+        require(_account != address(0), "Invalid zero address");
+        institutionIssuers[_universityCode][_account] = _enabled;
+        emit InstitutionRoleUpdated(_universityCode, _account, "ISSUER", _enabled);
+    }
+
+    function setInstitutionRegistrar(uint256 _universityCode, address _account, bool _enabled) external onlyAdmin {
+        require(universities[_universityCode].isActive, "Institution registry inactive");
+        require(_account != address(0), "Invalid zero address");
+        institutionRegistrars[_universityCode][_account] = _enabled;
+        emit InstitutionRoleUpdated(_universityCode, _account, "REGISTRAR", _enabled);
+    }
+
+    function setInstitutionRevoker(uint256 _universityCode, address _account, bool _enabled) external onlyAdmin {
+        require(universities[_universityCode].isActive, "Institution registry inactive");
+        require(_account != address(0), "Invalid zero address");
+        institutionRevokers[_universityCode][_account] = _enabled;
+        emit InstitutionRoleUpdated(_universityCode, _account, "REVOKER", _enabled);
     }
 
     /**
-     * @notice Issue and anchor a single academic credential digital fingerprint
+     * @notice Step 1 (Two-Person Approval): Clerk / authorized issuer proposes a batch Merkle root.
+     */
+    function proposeBatch(
+        bytes32 _batchId,
+        uint256 _universityCode,
+        bytes32 _merkleRoot,
+        uint256 _batchSize
+    ) external onlyInstitutionIssuer(_universityCode) {
+        require(_batchId != bytes32(0), "Invalid empty batch ID");
+        require(_merkleRoot != bytes32(0), "Invalid empty Merkle root");
+        require(_batchSize > 0 && _batchSize <= MAX_BATCH_SIZE, "Invalid batch size");
+        require(batchProposals[_batchId].status == ProposalStatus.NONE, "Replay rejected: batch ID already proposed");
+        require(merkleBatches[_merkleRoot].timestamp == 0, "Replay rejected: Merkle root already anchored");
+
+        batchProposals[_batchId] = BatchProposal({
+            batchId: _batchId,
+            universityCode: _universityCode,
+            merkleRoot: _merkleRoot,
+            batchSize: _batchSize,
+            proposer: msg.sender,
+            approver: address(0),
+            status: ProposalStatus.PENDING_APPROVAL,
+            proposedAt: block.timestamp,
+            approvedAt: 0
+        });
+
+        emit BatchProposed(_batchId, _universityCode, _merkleRoot, _batchSize, msg.sender);
+    }
+
+    /**
+     * @notice Step 2 (Two-Person Approval): Distinct Registrar from the same institution approves & anchors root.
+     */
+    function approveAndAnchorBatch(bytes32 _batchId, bool _approve) external {
+        BatchProposal storage p = batchProposals[_batchId];
+        require(p.status == ProposalStatus.PENDING_APPROVAL, "Proposal not pending approval");
+
+        University memory u = universities[p.universityCode];
+        require(u.isActive, "Institution registry inactive");
+        require(
+            institutionRegistrars[p.universityCode][msg.sender] || msg.sender == u.authorizedSigner,
+            "InstitutionRBAC: caller not authorized registrar for this institution"
+        );
+        require(msg.sender != p.proposer, "Two-person violation: proposer cannot approve own batch");
+
+        p.approver = msg.sender;
+        p.approvedAt = block.timestamp;
+
+        if (!_approve) {
+            p.status = ProposalStatus.REJECTED;
+            emit BatchApproved(_batchId, p.universityCode, msg.sender, false);
+            return;
+        }
+
+        require(merkleBatches[p.merkleRoot].timestamp == 0, "Replay rejected: Merkle root already anchored");
+
+        p.status = ProposalStatus.EXECUTED;
+        merkleBatches[p.merkleRoot] = MerkleBatchRecord({
+            batchId: _batchId,
+            merkleRoot: p.merkleRoot,
+            universityCode: p.universityCode,
+            batchSize: p.batchSize,
+            timestamp: block.timestamp,
+            proposer: p.proposer,
+            approver: msg.sender
+        });
+
+        emit BatchApproved(_batchId, p.universityCode, msg.sender, true);
+        emit MerkleBatchAnchored(
+            _batchId,
+            p.merkleRoot,
+            p.universityCode,
+            p.batchSize,
+            p.proposer,
+            msg.sender,
+            block.timestamp
+        );
+    }
+
+    /**
+     * @notice Direct single issuance (strictly institution-scoped, replay-protected).
      */
     function issueCertificate(
         bytes32 _certHash,
         uint256 _universityCode,
         string calldata _certId,
         string calldata _studentRoll
-    ) external onlyUniversityIssuer(_universityCode) {
+    ) external onlyInstitutionIssuer(_universityCode) {
         require(_certHash != bytes32(0), "Invalid empty fingerprint");
         require(bytes(_certId).length > 0, "Certificate ID required");
         require(bytes(_studentRoll).length > 0, "Student roll required");
@@ -193,14 +335,14 @@ contract CertificateRegistry {
     }
 
     /**
-     * @notice Batch anchor multiple graduate certificates with strict non-empty and replay checks
+     * @notice Batch anchor multiple graduate certificates (strictly institution-scoped).
      */
     function issueBatch(
         bytes32[] calldata _certHashes,
         uint256 _universityCode,
         string[] calldata _certIds,
         string[] calldata _studentRolls
-    ) external onlyUniversityIssuer(_universityCode) {
+    ) external onlyInstitutionIssuer(_universityCode) {
         uint256 length = _certHashes.length;
         require(length > 0, "Malformed batch: batch cannot be empty");
         require(length <= MAX_BATCH_SIZE, "Malformed batch: exceeds max batch size");
@@ -240,30 +382,82 @@ contract CertificateRegistry {
     }
 
     /**
-     * @notice Anchor a compressed Merkle root for gas-efficient batch verification
+     * @notice Computes deterministic SHA-256 leaf hash matching FILEOK-MERKLE-SHA256-V1.
      */
-    function issueBatchRoot(
-        bytes32 _merkleRoot,
-        uint256 _universityCode,
-        uint256 _batchSize
-    ) external onlyUniversityIssuer(_universityCode) {
-        require(_merkleRoot != bytes32(0), "Invalid empty Merkle root");
-        require(_batchSize > 0 && _batchSize <= MAX_BATCH_SIZE, "Invalid Merkle batch size");
-        require(merkleBatches[_merkleRoot].timestamp == 0, "Replay rejected: Merkle root already anchored");
+    function computeLeafHash(
+        string calldata _certId,
+        bytes32 _documentSha256,
+        uint256 _universityCode
+    ) public pure returns (bytes32) {
+        return sha256(abi.encodePacked(uint8(0x00), _certId, _documentSha256, _universityCode));
+    }
 
-        merkleBatches[_merkleRoot] = MerkleBatchRecord({
-            merkleRoot: _merkleRoot,
-            universityCode: _universityCode,
-            batchSize: _batchSize,
-            timestamp: block.timestamp,
-            signer: msg.sender
-        });
-
-        emit MerkleBatchAnchored(_merkleRoot, _universityCode, _batchSize, msg.sender, block.timestamp);
+    function _hashMerklePair(bytes32 a, bytes32 b) internal pure returns (bytes32) {
+        return a <= b
+            ? sha256(abi.encodePacked(uint8(0x01), a, b))
+            : sha256(abi.encodePacked(uint8(0x01), b, a));
     }
 
     /**
-     * @notice Verify a certificate by its digital fingerprint
+     * @notice Verifies SHA-256 Merkle inclusion proof against a candidate root.
+     */
+    function verifyMerkleProof(
+        bytes32 _merkleRoot,
+        bytes32 _leaf,
+        bytes32[] calldata _proof
+    ) public pure returns (bool) {
+        bytes32 computed = _leaf;
+        for (uint256 i = 0; i < _proof.length; i++) {
+            computed = _hashMerklePair(computed, _proof[i]);
+        }
+        return computed == _merkleRoot;
+    }
+
+    /**
+     * @notice Full on-chain verification for Merkle-anchored credentials.
+     */
+    function verifyCertificateWithProof(
+        bytes32 _documentSha256,
+        uint256 _universityCode,
+        string calldata _certId,
+        bytes32 _merkleRoot,
+        bytes32[] calldata _proof
+    )
+        external
+        view
+        returns (
+            bool anchored,
+            bool proofValid,
+            bool isRevoked,
+            uint256 timestamp,
+            address proposer,
+            address approver,
+            string memory revocationReason
+        )
+    {
+        MerkleBatchRecord memory batch = merkleBatches[_merkleRoot];
+        if (batch.timestamp == 0 || batch.universityCode != _universityCode) {
+            return (false, false, false, 0, address(0), address(0), "");
+        }
+
+        bytes32 leaf = computeLeafHash(_certId, _documentSha256, _universityCode);
+        bool included = verifyMerkleProof(_merkleRoot, leaf, _proof);
+        bool revoked = revokedLeaves[leaf] || (certificates[_documentSha256].timestamp != 0 && !certificates[_documentSha256].isValid);
+        string memory reason = revoked ? certRevocationReasons[_certId] : "";
+
+        return (
+            true,
+            included,
+            revoked,
+            batch.timestamp,
+            batch.proposer,
+            batch.approver,
+            reason
+        );
+    }
+
+    /**
+     * @notice Legacy v1 verification preserved for single-anchored certificates.
      */
     function verifyCertificate(bytes32 _certHash)
         external
@@ -299,7 +493,7 @@ contract CertificateRegistry {
     }
 
     /**
-     * @notice Revoke a certificate with strict role-based authorization and non-empty reason
+     * @notice Institution-scoped revocation (supports both legacy certificates and Merkle-anchored leaves).
      */
     function revokeCertificate(bytes32 _certHash, string calldata _reason) external {
         require(_certHash != bytes32(0), "Invalid empty fingerprint");
@@ -312,16 +506,50 @@ contract CertificateRegistry {
         University memory u = universities[record.universityCode];
         require(u.isActive, "Institution registry inactive");
         require(
-            msg.sender == u.authorizedSigner ||
-                universityRevokers[record.universityCode][msg.sender] ||
-                _roles[REVOKER_ROLE][msg.sender] ||
-                _roles[DEFAULT_ADMIN_ROLE][msg.sender],
-            "AccessControl: unauthorized to revoke credential"
+            msg.sender == u.authorizedSigner || institutionRevokers[record.universityCode][msg.sender],
+            "InstitutionRBAC: unauthorized to revoke credential for this institution"
         );
 
         record.isValid = false;
         record.revocationReason = _reason;
+        certRevocationReasons[record.certId] = _reason;
 
-        emit CertificateRevoked(_certHash, _reason, msg.sender, block.timestamp);
+        bytes32 leaf = computeLeafHash(record.certId, _certHash, record.universityCode);
+        revokedLeaves[leaf] = true;
+
+        emit CertificateRevoked(_certHash, record.certId, record.universityCode, _reason, msg.sender, block.timestamp);
+    }
+
+    /**
+     * @notice Revokes a Merkle-anchored certificate even if individual leaf was not unpacked on-chain.
+     */
+    function revokeMerkleLeaf(
+        bytes32 _documentSha256,
+        uint256 _universityCode,
+        string calldata _certId,
+        bytes32 _merkleRoot,
+        bytes32[] calldata _proof,
+        string calldata _reason
+    ) external {
+        require(bytes(_reason).length > 0, "Revocation reason required");
+        University memory u = universities[_universityCode];
+        require(u.isActive, "Institution registry inactive");
+        require(
+            msg.sender == u.authorizedSigner || institutionRevokers[_universityCode][msg.sender],
+            "InstitutionRBAC: unauthorized to revoke credential for this institution"
+        );
+
+        MerkleBatchRecord memory batch = merkleBatches[_merkleRoot];
+        require(batch.timestamp != 0 && batch.universityCode == _universityCode, "Batch root mismatch");
+
+        bytes32 leaf = computeLeafHash(_certId, _documentSha256, _universityCode);
+        require(verifyMerkleProof(_merkleRoot, leaf, _proof), "Invalid Merkle inclusion proof");
+        require(!revokedLeaves[leaf], "Certificate already revoked");
+
+        revokedLeaves[leaf] = true;
+        certRevocationReasons[_certId] = _reason;
+        revokedCertUniversity[_certId] = _universityCode;
+
+        emit CertificateRevoked(_documentSha256, _certId, _universityCode, _reason, msg.sender, block.timestamp);
     }
 }
