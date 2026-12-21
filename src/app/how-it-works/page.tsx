@@ -16,6 +16,24 @@ import {
   Play,
 } from "lucide-react";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import {
+  ArrowRelay,
+  BlurIconSwap,
+  CursorRingSurface,
+  DrawCheckIcon,
+  ExpandableSearch,
+  HoldToConfirmButton,
+  LetterRoll,
+  LiftTiltCard,
+  LiquidHeartButton,
+  MagneticButton,
+  PlusCrossIcon,
+  ProgressMorphButton,
+  SlidingTabBar,
+  SquashToggle,
+  VelocityTiltBadge,
+} from "@/components/MicroInteractions";
+import { Copy } from "lucide-react";
 
 const stages = [
   {
@@ -105,6 +123,13 @@ function RevealOnScroll({
 export default function HowItWorksPage() {
   const [activeStage, setActiveStage] = useState(0);
   const [activeArchNode, setActiveArchNode] = useState(0);
+  const [demoSquash, setDemoSquash] = useState(false);
+  const [demoTab, setDemoTab] = useState("verify");
+  const [demoMorph, setDemoMorph] = useState<"idle" | "loading" | "sent">("idle");
+  const [demoHoldDone, setDemoHoldDone] = useState(false);
+  const [demoSwap, setDemoSwap] = useState(false);
+  const [demoPlus, setDemoPlus] = useState(false);
+  const [demoSearch, setDemoSearch] = useState("");
   const [hashInput, setHashInput] = useState(
     "Rahul Sharma — B.Tech CSE — CGPA 8.85"
   );
@@ -577,6 +602,140 @@ export default function HowItWorksPage() {
               </ul>
             </div>
           </div>
+        </RevealOnScroll>
+
+        {/* Interactive Micro-Interactions & Transitions Showcase */}
+        <RevealOnScroll className="space-y-5">
+          <div className="text-center max-w-2xl mx-auto space-y-1.5">
+            <h2 className="text-2xl font-bold text-[#0F172A]">
+              High-Craft UI Micro-Interactions in Action
+            </h2>
+            <p className="text-xs sm:text-sm text-[#64748B]">
+              Every control below is active across FileOk&apos;s verifier, student
+              privacy hub, and registrar governance tools.
+            </p>
+          </div>
+
+          <CursorRingSurface className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-7 shadow-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <LiftTiltCard className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+                <div className="text-xs font-bold text-[#0F172A]">
+                  1. Magnetic, Brackets &amp; Arrow Relay
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <MagneticButton
+                    type="button"
+                    className="btn-brackets px-4 py-2 min-h-[44px] rounded-full bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <span className="bracket-l">[</span>
+                    <span className="letter-roll-trigger">
+                      <LetterRoll text="Hover CTA" />
+                    </span>
+                    <ArrowRelay className="w-3.5 h-3.5" />
+                    <span className="bracket-r">]</span>
+                  </MagneticButton>
+                  <button
+                    type="button"
+                    onClick={() => setDemoPlus((p) => !p)}
+                    aria-label="Toggle plus to cross"
+                    className="min-h-[44px] px-3 rounded-full bg-white border border-[#E2E8F0] text-xs font-semibold inline-flex items-center gap-1.5 btn-trace-outline cursor-pointer"
+                  >
+                    <PlusCrossIcon active={demoPlus} className="w-4 h-4 text-indigo-600" />
+                    <span>{demoPlus ? "Open" : "Expand"}</span>
+                  </button>
+                </div>
+              </LiftTiltCard>
+
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+                <div className="text-xs font-bold text-[#0F172A]">
+                  2. Toggle Squash, Blur Swap &amp; Liquid Heart
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <SquashToggle
+                    checked={demoSquash}
+                    onChange={() => setDemoSquash((v) => !v)}
+                    label={demoSquash ? "Private" : "Public"}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDemoSwap((v) => !v)}
+                    className="min-h-[44px] px-3 rounded-full bg-white border border-[#E2E8F0] text-xs font-semibold inline-flex items-center gap-1.5 btn-square-fill cursor-pointer"
+                  >
+                    <BlurIconSwap
+                      swapped={demoSwap}
+                      iconA={<Copy className="w-3.5 h-3.5" />}
+                      iconB={<DrawCheckIcon className="w-3.5 h-3.5 text-emerald-600" />}
+                    />
+                    <span>{demoSwap ? "Copied" : "Copy"}</span>
+                  </button>
+                  <LiquidHeartButton label="Endorse" activeLabel="Endorsed" />
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+                <div className="text-xs font-bold text-[#0F172A]">
+                  3. Hold to Confirm &amp; Button to Sent
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <HoldToConfirmButton
+                    onConfirm={() => {
+                      setDemoHoldDone(true);
+                      window.setTimeout(() => setDemoHoldDone(false), 1600);
+                    }}
+                    idleLabel={demoHoldDone ? "Confirmed!" : "Hold to Revoke"}
+                    holdingLabel="Keep holding..."
+                    className="bg-amber-600 hover:bg-amber-700 text-white"
+                  />
+                  <ProgressMorphButton
+                    state={demoMorph}
+                    onClick={() => {
+                      setDemoMorph("loading");
+                      window.setTimeout(() => setDemoMorph("sent"), 650);
+                      window.setTimeout(() => setDemoMorph("idle"), 2000);
+                    }}
+                    idleLabel="Submit Batch"
+                    loadingLabel="Anchoring..."
+                    sentLabel="Sent"
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-2 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+                <div className="text-xs font-bold text-[#0F172A]">
+                  4. Elastic Tab Pill Glide &amp; Search Expand
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <SlidingTabBar
+                    activeTab={demoTab}
+                    onChange={setDemoTab}
+                    tabs={[
+                      { id: "verify", label: "Verify File" },
+                      { id: "merkle", label: "Merkle Proof", badge: 4 },
+                      { id: "audit", label: "Audit Log" },
+                    ]}
+                  />
+                  <ExpandableSearch
+                    value={demoSearch}
+                    onChange={setDemoSearch}
+                    placeholder="Type ID..."
+                  />
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3 flex flex-col justify-between">
+                <div className="text-xs font-bold text-[#0F172A]">
+                  5. Velocity Drag Tilt &amp; Cursor Ring
+                </div>
+                <div className="flex items-center justify-center py-1">
+                  <VelocityTiltBadge label="Drag Me Left / Right" />
+                </div>
+                <div className="text-[11px] text-[#64748B] pen-underline self-start cursor-default">
+                  Move cursor over card for subtle ring
+                </div>
+              </div>
+            </div>
+          </CursorRingSurface>
         </RevealOnScroll>
 
         <div className="text-center">

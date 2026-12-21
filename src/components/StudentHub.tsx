@@ -11,7 +11,6 @@ import {
   Lock,
   ArrowRight,
   LogOut,
-  EyeOff,
   QrCode,
 } from "lucide-react";
 import { Certificate } from "@/types";
@@ -25,6 +24,12 @@ import {
   PRIVACY_DISCLOSURE_NOTICE,
 } from "@/lib/credential";
 import { BottomSheet } from "./BottomSheet";
+import {
+  BlurIconSwap,
+  DrawCheckIcon,
+  ProgressMorphButton,
+  SquashToggle,
+} from "./MicroInteractions";
 
 export const StudentHub: React.FC = () => {
   const [selectedUniCode, setSelectedUniCode] = useState<number>(1042);
@@ -35,6 +40,7 @@ export const StudentHub: React.FC = () => {
   const [isLoadingCert, setIsLoadingCert] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [downloadMorph, setDownloadMorph] = useState<"idle" | "loading" | "sent">("idle");
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
   const [showLinkedInModal, setShowLinkedInModal] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -137,10 +143,14 @@ export const StudentHub: React.FC = () => {
   const handleDownloadPDF = async () => {
     if (!activeCertificate) return;
     setIsDownloading(true);
+    setDownloadMorph("loading");
     try {
       await generateCertificatePDF(activeCertificate, { download: true });
+      setDownloadMorph("sent");
+      window.setTimeout(() => setDownloadMorph("idle"), 1600);
     } catch (e) {
       console.error("PDF generation failed:", e);
+      setDownloadMorph("idle");
     } finally {
       setIsDownloading(false);
     }
@@ -312,27 +322,26 @@ export const StudentHub: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsPrivacyMode((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-150 shadow-2xs ${
-                  isPrivacyMode
-                    ? "bg-indigo-600 text-white hover:bg-indigo-700"
-                    : "bg-[#F2F2F2] hover:bg-[#E5E5E5] text-[#0F0F0F]"
-                }`}
-                title="Hide CGPA in shared verification links"
-              >
-                <EyeOff className="w-3.5 h-3.5" />
-                <span>{isPrivacyMode ? "CGPA Hidden" : "Hide CGPA"}</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="px-3 py-1 rounded-full bg-[#F8FAFC] border border-[#E2E8F0]">
+                <SquashToggle
+                  checked={isPrivacyMode}
+                  onChange={() => setIsPrivacyMode((prev) => !prev)}
+                  label={isPrivacyMode ? "CGPA Hidden" : "Hide CGPA"}
+                  ariaLabel="Toggle Hide CGPA"
+                />
+              </div>
 
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 text-[#0F0F0F] text-xs font-semibold transition-all duration-150 shadow-2xs"
+                className="btn-square-fill flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] active:scale-95 text-[#0F0F0F] text-xs font-semibold transition-all duration-150 shadow-2xs cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5" />
+                <BlurIconSwap
+                  swapped={copiedLink}
+                  iconA={<Copy className="w-3.5 h-3.5" />}
+                  iconB={<DrawCheckIcon className="w-3.5 h-3.5 text-[#137333]" />}
+                />
                 <span>{copiedLink ? "Copied!" : "Copy Public Link"}</span>
               </button>
 
@@ -506,26 +515,27 @@ export const StudentHub: React.FC = () => {
 
           {/* Primary Action Buttons */}
           <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
+            <ProgressMorphButton
+              state={downloadMorph}
               onClick={handleDownloadPDF}
               disabled={isDownloading}
-              className="flex-1 flex items-center justify-center gap-2 py-3 px-6 rounded-full bg-[#0F0F0F] hover:bg-[#272727] hover:-translate-y-0.5 active:translate-y-0 active:scale-98 text-white font-semibold text-sm transition-all duration-150 shadow-xs hover:shadow-sm"
-            >
-              <Download className="w-4 h-4" />
-              <span>
-                {isDownloading
-                  ? "Generating Stamped PDF..."
-                  : "Download Official Certified PDF"}
-              </span>
-            </button>
+              icon={<Download className="w-4 h-4" />}
+              idleLabel="Download Official Certified PDF"
+              loadingLabel="Generating Stamped PDF..."
+              sentLabel="PDF Downloaded"
+              className="flex-1 py-3 px-6 bg-[#0F0F0F] hover:bg-[#272727] text-white shadow-xs hover:shadow-sm"
+            />
 
             <button
               type="button"
               onClick={handleCopyLink}
-              className="flex items-center justify-center gap-2 py-3 px-6 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] hover:-translate-y-0.5 active:translate-y-0 active:scale-98 text-[#0F0F0F] font-semibold text-sm transition-all duration-150 shadow-2xs"
+              className="flex items-center justify-center gap-2 min-h-[44px] py-3 px-6 rounded-full bg-[#F2F2F2] hover:bg-[#E5E5E5] hover:-translate-y-0.5 active:translate-y-0 active:scale-98 text-[#0F0F0F] font-semibold text-sm transition-all duration-150 shadow-2xs cursor-pointer"
             >
-              <Copy className="w-4 h-4" />
+              <BlurIconSwap
+                swapped={copiedLink}
+                iconA={<Copy className="w-4 h-4" />}
+                iconB={<DrawCheckIcon className="w-4 h-4 text-[#137333]" />}
+              />
               <span>
                 {copiedLink ? "Link Copied!" : "Copy Public Verification Link"}
               </span>

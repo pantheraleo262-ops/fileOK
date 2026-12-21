@@ -6,7 +6,6 @@ import {
   UploadCloud,
   QrCode,
   Search,
-  CheckCircle,
   AlertTriangle,
   XCircle,
   Hash,
@@ -29,6 +28,13 @@ import {
   generateHRClearanceReportPDF,
 } from "@/lib/pdfGenerator";
 import { BottomSheet } from "./BottomSheet";
+import {
+  BlurIconSwap,
+  DrawCheckIcon,
+  LiquidHeartButton,
+  MagneticButton,
+  SlidingTabBar,
+} from "./MicroInteractions";
 
 interface VerifyPortalProps {
   initialCertId?: string;
@@ -353,57 +359,37 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         </p>
       </div>
 
-      {/* Input Method Switcher (Horizontally scrollable pills on mobile) */}
+      {/* Input Method Switcher (Reel 2 Tab Pill Glide) */}
       <div className="flex justify-center">
-        <div className="inline-flex max-w-full overflow-x-auto scrollbar-none p-1 rounded-full bg-[#F2F2F2] border border-[#E5E5E5] gap-1 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => {
-              stopCameraScanner();
-              setActiveMethod("file");
-            }}
-            className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95 ${
-              activeMethod === "file"
-                ? "bg-[#0F0F0F] text-white shadow-xs"
-                : "text-[#0F0F0F] hover:bg-[#E5E5E5]"
-            }`}
-          >
-            <UploadCloud className="w-4 h-4 text-blue-500" />
-            <span>Drop Degree PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
+        <SlidingTabBar
+          activeTab={activeMethod}
+          onChange={(id) => {
+            if (id === "camera") {
               setActiveMethod("camera");
               startCameraScanner();
-            }}
-            className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95 ${
-              activeMethod === "camera"
-                ? "bg-[#0F0F0F] text-white shadow-xs"
-                : "text-[#0F0F0F] hover:bg-[#E5E5E5]"
-            }`}
-          >
-            <QrCode className="w-4 h-4 text-emerald-500" />
-            <span>Camera QR Scanner</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
+            } else {
               stopCameraScanner();
-              setActiveMethod("search");
-            }}
-            className={`flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-95 ${
-              activeMethod === "search"
-                ? "bg-[#0F0F0F] text-white shadow-xs"
-                : "text-[#0F0F0F] hover:bg-[#E5E5E5]"
-            }`}
-          >
-            <Search className="w-4 h-4 text-indigo-500" />
-            <span>Search by ID</span>
-          </button>
-        </div>
+              setActiveMethod(id as "file" | "search");
+            }
+          }}
+          tabs={[
+            {
+              id: "file",
+              label: "Drop Degree PDF",
+              icon: <UploadCloud className="w-4 h-4 text-blue-500" />,
+            },
+            {
+              id: "camera",
+              label: "Camera QR Scanner",
+              icon: <QrCode className="w-4 h-4 text-emerald-500" />,
+            },
+            {
+              id: "search",
+              label: "Search by ID",
+              icon: <Search className="w-4 h-4 text-indigo-500" />,
+            },
+          ]}
+        />
       </div>
 
       {/* Method 1: Dropzone */}
@@ -620,20 +606,20 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         </form>
       )}
 
-      {/* Loading Skeleton Shimmer */}
+      {/* Loading Skeleton Shimmer (Reel 2 Skeleton Handoff) */}
       {isVerifying && (
-        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E2E8F0] space-y-5 animate-pulse">
+        <div className="p-6 sm:p-8 rounded-2xl bg-white border border-[#E2E8F0] space-y-5">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-slate-200 shrink-0" />
+            <div className="w-12 h-12 rounded-full skeleton-handoff shrink-0" />
             <div className="space-y-2 flex-1">
-              <div className="h-3 w-28 bg-slate-200 rounded-full" />
-              <div className="h-5 w-48 bg-slate-200 rounded-lg" />
+              <div className="h-3 w-28 skeleton-handoff rounded-full" />
+              <div className="h-5 w-48 skeleton-handoff rounded-lg" />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="h-20 rounded-xl bg-slate-100" />
-            <div className="h-20 rounded-xl bg-slate-100" />
-            <div className="h-20 rounded-xl bg-slate-100" />
+            <div className="h-20 rounded-xl skeleton-handoff" />
+            <div className="h-20 rounded-xl skeleton-handoff" />
+            <div className="h-20 rounded-xl skeleton-handoff" />
           </div>
           <p className="text-xs text-center text-[#64748B] font-medium">
             Comparing SHA-256 digital fingerprint against immutable ledger anchors...
@@ -844,18 +830,18 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
         </div>
       )}
 
-      {/* VERIFICATION RESULT CARD */}
+      {/* VERIFICATION RESULT CARD (Reel 3 Reveal with Masks) */}
       {verificationResult && !isVerifying && (
-        <div className="space-y-4 animate-stagger-in">
+        <div className="space-y-4 animate-mask-reveal">
           {/* 1. AUTHENTIC / VALID (GREEN - #E6F4EA / #137333) */}
           {(verificationResult.status === "AUTHENTIC" ||
             verificationResult.status === "VALID") &&
             verificationResult.certificate && (
-              <div className="rounded-2xl border border-[#CEEAD6] bg-white p-6 sm:p-8 shadow-xs hover:shadow-sm transition-all duration-200 space-y-6 animate-badge-pop">
+              <div className="rounded-2xl border border-[#CEEAD6] bg-white p-6 sm:p-8 shadow-xs hover:shadow-sm transition-all duration-200 space-y-6 animate-mask-reveal">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-[#E5E5E5] gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-[#E6F4EA] flex items-center justify-center text-[#137333] shadow-xs">
-                      <CheckCircle className="w-6 h-6" />
+                    <div className="w-12 h-12 rounded-full bg-[#E6F4EA] flex items-center justify-center text-[#137333] shadow-xs animate-badge-pop">
+                      <DrawCheckIcon className="w-6 h-6" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -873,11 +859,13 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <LiquidHeartButton label="Save Check" activeLabel="Saved" />
+
+                    <MagneticButton
                       type="button"
                       onClick={() => setShowHRDrawer(true)}
                       disabled={downloadingHR}
-                      className="flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full bg-[#065FD4] hover:bg-[#0553ba] hover:-translate-y-0.5 active:translate-y-0 active:scale-95 text-white text-xs sm:text-sm font-semibold transition-all duration-150 shadow-xs hover:shadow-sm"
+                      className="px-4 py-2 min-h-[44px] rounded-full bg-[#065FD4] hover:bg-[#0553ba] text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm cursor-pointer"
                     >
                       <FileCheck2 className="w-4 h-4" />
                       <span>
@@ -885,7 +873,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                           ? "Generating..."
                           : "HR Clearance Report (PDF)"}
                       </span>
-                    </button>
+                    </MagneticButton>
 
                     <button
                       type="button"
@@ -1050,10 +1038,14 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                               verificationResult.certificate!.digitalFingerprint
                             )
                           }
-                          className="text-[#606060] hover:text-[#0F0F0F]"
+                          className="text-[#606060] hover:text-[#0F0F0F] p-1 rounded-md hover:bg-[#E2E8F0] transition-colors cursor-pointer"
                           title="Copy"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          <BlurIconSwap
+                            swapped={copied}
+                            iconA={<Copy className="w-3.5 h-3.5" />}
+                            iconB={<DrawCheckIcon className="w-3.5 h-3.5 text-[#137333]" />}
+                          />
                         </button>
                       </div>
                     </div>
@@ -1076,7 +1068,7 @@ export const VerifyPortal: React.FC<VerifyPortalProps> = ({
                   </div>
 
                   {copied && (
-                    <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#0F172A] text-white text-xs font-semibold shadow-lg animate-tab-fade">
+                    <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#0F172A] text-white text-xs font-semibold shadow-lg animate-rubber-band">
                       Copied to clipboard!
                     </div>
                   )}

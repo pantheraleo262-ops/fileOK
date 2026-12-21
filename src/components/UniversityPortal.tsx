@@ -13,7 +13,6 @@ import {
   Layers,
 
   RefreshCw,
-  Search,
   Ban,
   ArrowRight,
   ShieldCheck,
@@ -50,6 +49,12 @@ import {
 } from "@/lib/web3";
 import { CONTRACT_ABI } from "@/lib/registry";
 import { BottomSheet } from "./BottomSheet";
+import {
+  ExpandableSearch,
+  HoldToConfirmButton,
+  ProgressMorphButton,
+  SlidingTabBar,
+} from "./MicroInteractions";
 
 interface AuthenticatedStaffSession {
   memberId: string;
@@ -130,6 +135,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   const [honors, setHonors] = useState("First Class with Distinction");
   const [ipfsCid, setIpfsCid] = useState("");
   const [isIssuingSingle, setIsIssuingSingle] = useState(false);
+  const [clerkSubmitMorph, setClerkSubmitMorph] = useState<"idle" | "loading" | "sent">("idle");
   const [singleSuccessCert, setSingleSuccessCert] =
     useState<Certificate | null>(null);
 
@@ -414,6 +420,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     };
 
     let resolvedId = newReqId;
+    setClerkSubmitMorph("loading");
     if (authSession) {
       try {
         const res = await fetch("/api/batches", {
@@ -429,6 +436,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
         });
         const data = await res.json();
         if (!res.ok) {
+          setClerkSubmitMorph("idle");
           setPortalNotice(data.error || "Failed to persist pending batch.");
           return;
         }
@@ -436,10 +444,12 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
           resolvedId = data.batch.id;
         }
       } catch {
+        setClerkSubmitMorph("idle");
         setPortalNotice("Network error saving pending batch.");
         return;
       }
     } else if (mode === "TESTNET") {
+      setClerkSubmitMorph("idle");
       setPortalNotice(
         "Sign in with a real Exam Clerk staff session before proposing credentials in Testnet mode."
       );
@@ -459,6 +469,8 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
 
     addPendingApproval(newPending);
     refreshQueue();
+    setClerkSubmitMorph("sent");
+    window.setTimeout(() => setClerkSubmitMorph("idle"), 1600);
     setClerkNotice(
       `Degree record for ${studentName.trim()} submitted to the Registrar Approval Queue (ID: ${resolvedId}). A separate Registrar account must sign off before issuance.`
     );
@@ -1400,64 +1412,37 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
             </div>
           )}
 
-          {/* Sub Navigation (YouTube Category Pills) */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E5E5] pb-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab("single")}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 active:scale-95 ${
-                activeTab === "single"
-                  ? "bg-[#0F0F0F] text-white shadow-xs"
-                  : "bg-[#F2F2F2] text-[#0F0F0F] hover:bg-[#E5E5E5]"
-              }`}
-            >
-              <FileCheck className="w-4 h-4 text-emerald-500" />
-              <span>Single Degree Issuance</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("bulk")}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 active:scale-95 ${
-                activeTab === "bulk"
-                  ? "bg-[#0F0F0F] text-white shadow-xs"
-                  : "bg-[#F2F2F2] text-[#0F0F0F] hover:bg-[#E5E5E5]"
-              }`}
-            >
-              <FileSpreadsheet className="w-4 h-4 text-amber-500" />
-              <span>Bulk Batch Issuance (CSV)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("queue")}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 active:scale-95 ${
-                activeTab === "queue"
-                  ? "bg-[#0F0F0F] text-white shadow-xs"
-                  : "bg-[#F2F2F2] text-[#0F0F0F] hover:bg-[#E5E5E5]"
-              }`}
-            >
-              <Clock className="w-4 h-4 text-indigo-500" />
-              <span>Pending Approval Queue</span>
-              {pendingCount > 0 && (
-                <span className="ml-1 px-2 py-0.5 rounded-full bg-[#B06000] text-white text-[10px] font-bold">
-                  {pendingCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("manage")}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 active:scale-95 ${
-                activeTab === "manage"
-                  ? "bg-[#0F0F0F] text-white shadow-xs"
-                  : "bg-[#F2F2F2] text-[#0F0F0F] hover:bg-[#E5E5E5]"
-              }`}
-            >
-              <Layers className="w-4 h-4 text-blue-500" />
-              <span>Registry Records & Revocation</span>
-            </button>
+          {/* Sub Navigation (Reel 2 Tab Pill Glide + Selection Hop) */}
+          <div className="border-b border-[#E5E5E5] pb-3">
+            <SlidingTabBar
+              activeTab={activeTab}
+              onChange={(id) =>
+                setActiveTab(id as "single" | "bulk" | "queue" | "manage")
+              }
+              tabs={[
+                {
+                  id: "single",
+                  label: "Single Degree Issuance",
+                  icon: <FileCheck className="w-4 h-4 text-emerald-500" />,
+                },
+                {
+                  id: "bulk",
+                  label: "Bulk Batch Issuance (CSV)",
+                  icon: <FileSpreadsheet className="w-4 h-4 text-amber-500" />,
+                },
+                {
+                  id: "queue",
+                  label: "Pending Approval Queue",
+                  icon: <Clock className="w-4 h-4 text-indigo-500" />,
+                  badge: pendingCount,
+                },
+                {
+                  id: "manage",
+                  label: "Registry Records & Revocation",
+                  icon: <Layers className="w-4 h-4 text-blue-500" />,
+                },
+              ]}
+            />
           </div>
 
           {/* TAB 1: SINGLE DEGREE ISSUANCE */}
@@ -1614,13 +1599,15 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                   </div>
 
                   {staffRole === "CLERK" ? (
-                    <button
+                    <ProgressMorphButton
                       type="submit"
-                      className="w-full flex items-center justify-center gap-2 py-3 rounded-full bg-[#0F0F0F] hover:bg-[#272727] text-white text-sm font-semibold transition-all shadow-xs active:scale-95"
-                    >
-                      <Send className="w-4 h-4 text-amber-400" />
-                      <span>Submit for Registrar Approval</span>
-                    </button>
+                      state={clerkSubmitMorph}
+                      idleLabel="Submit for Registrar Approval"
+                      loadingLabel="Staging Pending Approval..."
+                      sentLabel="Sent to Queue"
+                      icon={<Send className="w-4 h-4 text-amber-400" />}
+                      className="w-full py-3 bg-[#0F0F0F] hover:bg-[#272727] text-white shadow-xs"
+                    />
                   ) : (
                     <button
                       type="submit"
@@ -2373,16 +2360,14 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
           {activeTab === "manage" && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="relative flex-1 max-w-md">
-                  <Search className="absolute left-3.5 top-3 w-4 h-4 text-[#606060]" />
-                  <input
-                    type="text"
-                    value={searchManage}
-                    onChange={(e) => setSearchManage(e.target.value)}
-                    placeholder="Search by student name, roll number, or ID..."
-                    className="w-full pl-10 pr-4 py-2 min-h-[44px] rounded-full bg-[#F8F9FA] border border-[#CCCCCC] text-base md:text-sm text-[#0F0F0F] focus:border-[#065FD4] focus:bg-white outline-none"
-                  />
-                </div>
+                <ExpandableSearch
+                  value={searchManage}
+                  onChange={(val) => {
+                    setSearchManage(val);
+                    setManagePage(0);
+                  }}
+                  placeholder="Search by student name, roll number, or ID..."
+                />
 
                 <span className="text-xs text-[#606060]">
                   Showing {filteredCerts.length} of {universityCerts.length}{" "}
@@ -2539,24 +2524,16 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
                     >
                       Cancel
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleExecuteRevoke}
-                      disabled={isRevoking}
-                      className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B06000] hover:bg-[#924f00] active:scale-95 text-white text-xs font-semibold transition-all shadow-xs disabled:opacity-50"
-                    >
-                      {isRevoking ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Broadcasting Revocation...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Ban className="w-3.5 h-3.5" />
-                          <span>Confirm Official Revocation</span>
-                        </>
-                      )}
-                    </button>
+                    <HoldToConfirmButton
+                      onConfirm={() => void handleExecuteRevoke()}
+                      isBusy={isRevoking}
+                      disabled={!revokeReason.trim()}
+                      idleLabel="Hold to Confirm Revocation"
+                      holdingLabel="Keep holding..."
+                      busyLabel="Broadcasting Revocation..."
+                      icon={<Ban className="w-3.5 h-3.5" />}
+                      className="bg-[#B06000] hover:bg-[#924f00] text-white shadow-xs"
+                    />
                   </div>
                 </div>
               </BottomSheet>

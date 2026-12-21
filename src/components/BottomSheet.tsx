@@ -29,12 +29,12 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-slate-900/40 backdrop-blur-xs md:p-4"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-slate-900/45 backdrop-blur-xs md:p-4 transition-opacity duration-200"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl border-t md:border border-[#E2E8F0] shadow-2xl animate-sheet-up md:animate-none max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+        className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl border-t md:border border-[#E2E8F0] shadow-2xl animate-sheet-up md:animate-origin-pop max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
       >
         {/* Drag handle bar on mobile */}
         <div className="flex justify-center pt-3 pb-1 md:hidden">

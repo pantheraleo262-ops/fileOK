@@ -9,6 +9,12 @@ import { VerifyPortal } from "@/components/VerifyPortal";
 import { StudentHub } from "@/components/StudentHub";
 import { UniversityPortal } from "@/components/UniversityPortal";
 import { MiniTamperLab } from "@/components/MiniTamperLab";
+import {
+  ArrowRelay,
+  LetterRoll,
+  LiftTiltCard,
+  PlusCrossIcon,
+} from "@/components/MicroInteractions";
 import { ExecutionMode } from "@/types";
 import { connectBrowserWallet } from "@/lib/web3";
 import {
@@ -317,7 +323,9 @@ function HomeContent() {
         <div className="text-center max-w-2xl mx-auto space-y-2.5">
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#0F172A] leading-tight">
             Prove any certificate is real —{" "}
-            <span className="text-emerald-600">in seconds</span>
+            <span className="text-emerald-600 letter-roll-trigger cursor-default">
+              <LetterRoll text="in seconds" />
+            </span>
           </h1>
           <p className="text-sm sm:text-base text-[#64748B]">
             Inspired by established academic credential standards. Zero login required to verify.
@@ -333,71 +341,79 @@ function HomeContent() {
           }`}
         >
           {/* Card 1: Check a File */}
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentAction("verify");
-              setIsInstitutionFlipped(false);
-            }}
-            className={`text-left p-6 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.99] min-h-[140px] flex flex-col justify-between ${
-              currentAction === "verify"
-                ? "bg-white border-emerald-500 ring-2 ring-emerald-500/15 shadow-md"
-                : "bg-white border-[#E2E8F0] hover:border-emerald-300 hover:shadow-sm"
-            }`}
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center">
-                <FileSearch className="w-5 h-5 text-emerald-600" />
+          <LiftTiltCard className="h-full">
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentAction("verify");
+                setIsInstitutionFlipped(false);
+              }}
+              className={`group btn-trace-outline w-full h-full text-left p-6 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.99] min-h-[140px] flex flex-col justify-between ${
+                currentAction === "verify"
+                  ? "bg-white border-emerald-500 ring-2 ring-emerald-500/15 shadow-md"
+                  : "bg-white border-[#E2E8F0] hover:border-emerald-300 hover:shadow-sm"
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center">
+                  <FileSearch className="w-5 h-5 text-emerald-600" />
+                </div>
+                {currentAction === "verify" ? (
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 animate-badge-pop">
+                    Active
+                  </span>
+                ) : (
+                  <ArrowRelay className="w-4 h-4 text-emerald-600" />
+                )}
               </div>
-              {currentAction === "verify" && (
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                  Active
-                </span>
-              )}
-            </div>
-            <div className="mt-4 space-y-1">
-              <h2 className="text-lg font-bold text-[#0F172A]">Check a File</h2>
-              <p className="text-sm text-[#64748B]">
-                Drop a file or scan QR — zero login for recruiters.
-              </p>
-            </div>
-          </button>
+              <div className="mt-4 space-y-1">
+                <h2 className="text-lg font-bold text-[#0F172A]">Check a File</h2>
+                <p className="text-sm text-[#64748B]">
+                  Drop a file or scan QR — zero login for recruiters.
+                </p>
+              </div>
+            </button>
+          </LiftTiltCard>
 
           {/* Card 2: Add & Manage My Files */}
-          <button
-            type="button"
-            onClick={() => {
-              setCurrentAction("student");
-              setIsInstitutionFlipped(false);
-            }}
-            className={`text-left p-6 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.99] min-h-[140px] flex flex-col justify-between ${
-              currentAction === "student"
-                ? "bg-white border-blue-600 ring-2 ring-blue-600/15 shadow-md"
-                : "bg-white border-[#E2E8F0] hover:border-blue-300 hover:shadow-sm"
-            }`}
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center">
-                <GraduationCap className="w-5 h-5 text-blue-600" />
+          <LiftTiltCard className="h-full">
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentAction("student");
+                setIsInstitutionFlipped(false);
+              }}
+              className={`group btn-trace-outline w-full h-full text-left p-6 rounded-2xl border transition-all duration-200 cursor-pointer active:scale-[0.99] min-h-[140px] flex flex-col justify-between ${
+                currentAction === "student"
+                  ? "bg-white border-blue-600 ring-2 ring-blue-600/15 shadow-md"
+                  : "bg-white border-[#E2E8F0] hover:border-blue-300 hover:shadow-sm"
+              }`}
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center">
+                  <GraduationCap className="w-5 h-5 text-blue-600" />
+                </div>
+                {currentAction === "student" ? (
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 animate-badge-pop">
+                    Active
+                  </span>
+                ) : (
+                  <ArrowRelay className="w-4 h-4 text-blue-600" />
+                )}
               </div>
-              {currentAction === "student" && (
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700">
-                  Active
-                </span>
-              )}
-            </div>
-            <div className="mt-4 space-y-1">
-              <h2 className="text-lg font-bold text-[#0F172A]">
-                Add &amp; Manage My Files
-              </h2>
-              <p className="text-sm text-[#64748B]">
-                Download credentials and hide CGPA with one click.
-              </p>
-            </div>
-          </button>
+              <div className="mt-4 space-y-1">
+                <h2 className="text-lg font-bold text-[#0F172A]">
+                  Add &amp; Manage My Files
+                </h2>
+                <p className="text-sm text-[#64748B]">
+                  Download credentials and hide CGPA with one click.
+                </p>
+              </div>
+            </button>
+          </LiftTiltCard>
 
           {/* Card 3: Institution Portal (flips inline into Access Code input) */}
-          <div
+          <LiftTiltCard
             className={`p-6 rounded-2xl border transition-all duration-200 min-h-[140px] flex flex-col justify-between ${
               currentAction === "institution" || isInstitutionFlipped
                 ? "bg-white border-indigo-500 ring-2 ring-indigo-500/15 shadow-md"
@@ -411,14 +427,15 @@ function HomeContent() {
                   setIsInstitutionFlipped(true);
                   setAccessCodeError(null);
                 }}
-                className="text-left w-full h-full flex flex-col justify-between cursor-pointer active:scale-[0.99]"
+                className="group text-left w-full h-full flex flex-col justify-between cursor-pointer active:scale-[0.99]"
               >
                 <div className="flex items-center justify-between w-full">
                   <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
                     <Building2 className="w-5 h-5 text-indigo-600" />
                   </div>
-                  <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569]">
-                    Access Code
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569]">
+                    <PlusCrossIcon active={false} className="w-3 h-3" />
+                    <span>Access Code</span>
                   </span>
                 </div>
                 <div className="mt-4 space-y-1">
@@ -558,7 +575,7 @@ function HomeContent() {
                 )}
               </form>
             )}
-          </div>
+          </LiftTiltCard>
         </div>
       </section>
 
@@ -678,9 +695,11 @@ function HomeContent() {
               Test live SHA-256 fingerprinting, watch Merkle tree batch
               compression, and compare Web2 speed vs. Web3 immutability.
             </p>
-            <span className="mt-4 inline-flex text-sm font-medium text-indigo-600 group-hover:text-indigo-700 items-center gap-1">
-              Explore Pipeline{" "}
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+            <span className="mt-4 inline-flex text-sm font-medium text-indigo-600 group-hover:text-indigo-700 items-center gap-1.5 btn-brackets">
+              <span className="bracket-l">[</span>
+              <span className="pen-underline">Explore Pipeline &amp; Interactions</span>
+              <ArrowRelay className="w-4 h-4" />
+              <span className="bracket-r">]</span>
             </span>
           </Link>
         </div>

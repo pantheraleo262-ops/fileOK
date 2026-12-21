@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ShieldCheck, Wallet, HelpCircle } from "lucide-react";
 import { ExecutionMode } from "@/types";
+import { PlusCrossIcon } from "./MicroInteractions";
 
 interface NavbarProps {
   currentAction: "verify" | "student" | "institution" | "tamper" | "info";
@@ -62,9 +63,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="hidden md:flex items-center gap-2.5 shrink-0">
             <Link
               href="/how-it-works"
-              className="px-3.5 py-1.5 rounded-full text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors"
+              className="px-3.5 py-1.5 rounded-full text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors group"
             >
-              How It Works
+              <span className="pen-underline">How It Works</span>
             </Link>
 
             {onToggleGuide ? (
@@ -72,13 +73,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={onToggleGuide}
                 aria-pressed={showGuide}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border active:scale-95 ${
                   showGuide
                     ? "bg-amber-100 text-amber-800 border-amber-300"
                     : "bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] border-[#E2E8F0]"
                 }`}
               >
-                <HelpCircle className="w-3.5 h-3.5" />
+                <PlusCrossIcon active={showGuide} className="w-3.5 h-3.5" />
                 <span>Quick Tour</span>
               </button>
             ) : (
@@ -129,10 +130,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={onConnectWallet}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                  className="btn-brackets flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer active:scale-95"
                 >
+                  <span className="bracket-l">[</span>
                   <Wallet className="w-3.5 h-3.5" />
-                  Connect Wallet
+                  <span>Connect Wallet</span>
+                  <span className="bracket-r">]</span>
                 </button>
               ))}
           </div>

@@ -146,6 +146,217 @@ body {
   transform: translateY(0) scale(0.99);
 }
 
+/* Reel 1: Arrow Relay */
+.arrow-relay-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 1em;
+  height: 1em;
+}
+.arrow-relay-primary,
+.arrow-relay-secondary {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.arrow-relay-secondary {
+  position: absolute;
+  transform: translateX(-140%);
+}
+.group:hover .arrow-relay-primary,
+.arrow-relay-trigger:hover .arrow-relay-primary {
+  transform: translateX(140%);
+}
+.group:hover .arrow-relay-secondary,
+.arrow-relay-trigger:hover .arrow-relay-secondary {
+  transform: translateX(0);
+}
+
+/* Reel 1: Letter Roll */
+.letter-roll {
+  display: inline-flex;
+  overflow: hidden;
+  line-height: 1.15;
+}
+.letter-roll-char {
+  display: inline-block;
+  position: relative;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--char-idx, 0) * 16ms);
+}
+.group:hover .letter-roll-char,
+.letter-roll-trigger:hover .letter-roll-char {
+  transform: translateY(-100%);
+}
+.letter-roll-char::after {
+  content: attr(data-char);
+  position: absolute;
+  left: 0;
+  top: 100%;
+}
+
+/* Reel 1: Square Fill & Pen Underline & Closing Brackets */
+.btn-square-fill {
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+}
+.btn-square-fill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.1;
+  transform: scale(0.2);
+  transform-origin: center;
+  border-radius: 4px;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+  z-index: -1;
+}
+.btn-square-fill:hover::before {
+  transform: scale(1);
+  opacity: 0.12;
+}
+
+.btn-trace-outline {
+  position: relative;
+}
+.btn-trace-outline::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid #2563EB;
+  clip-path: inset(0 100% 98% 0);
+  pointer-events: none;
+  transition: clip-path 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-trace-outline:hover::after,
+.btn-trace-outline:focus-visible::after {
+  clip-path: inset(0 0 0 0);
+}
+
+.pen-underline {
+  position: relative;
+  display: inline-block;
+}
+.pen-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pen-underline:hover::after,
+.group:hover .pen-underline::after {
+  transform: scaleX(1);
+}
+
+.bracket-l,
+.bracket-r {
+  display: inline-block;
+  font-family: var(--font-geist-mono), monospace;
+  font-weight: 700;
+  opacity: 0.55;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease;
+}
+.bracket-l {
+  transform: translateX(-3px);
+}
+.bracket-r {
+  transform: translateX(3px);
+}
+.group:hover .bracket-l,
+.btn-brackets:hover .bracket-l {
+  transform: translateX(1px);
+  opacity: 1;
+}
+.group:hover .bracket-r,
+.btn-brackets:hover .bracket-r {
+  transform: translateX(-1px);
+  opacity: 1;
+}
+
+/* Reel 3: Reveal with masks, Skeleton handoff, Rubber band, Liquid slosh, Pulse SVG draw */
+@keyframes mask-reveal {
+  from {
+    opacity: 0.01;
+    clip-path: inset(0 0 28% 0 round 16px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0 round 16px);
+    transform: translateY(0);
+  }
+}
+.animate-mask-reveal {
+  animation: mask-reveal 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rubber-band-pop {
+  0% { transform: scale(0.96); }
+  55% { transform: scale(1.025, 0.985); }
+  80% { transform: scale(0.992, 1.008); }
+  100% { transform: scale(1); }
+}
+.animate-rubber-band {
+  animation: rubber-band-pop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes origin-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.animate-origin-pop {
+  transform-origin: top right;
+  animation: origin-menu-in 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes liquid-slosh {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.22, 0.86) rotate(-7deg); }
+  60% { transform: scale(0.92, 1.12) rotate(5deg); }
+  82% { transform: scale(1.05, 0.97) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.animate-liquid-slosh {
+  animation: liquid-slosh 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes check-stroke-draw {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+.animate-check-draw {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  animation: check-stroke-draw 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes skeleton-handoff-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton-handoff {
+  background: linear-gradient(90deg, #F1F5F9 20%, #E2E8F0 50%, #F1F5F9 80%);
+  background-size: 200% 100%;
+  animation: skeleton-handoff-shimmer 1.35s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float,
   .animate-pulse-subtle,
@@ -154,10 +365,24 @@ body {
   .animate-qr-scan,
   .animate-stagger-in,
   .animate-badge-pop,
-  .animate-step-ring {
+  .animate-step-ring,
+  .animate-mask-reveal,
+  .animate-rubber-band,
+  .animate-origin-pop,
+  .animate-liquid-slosh,
+  .animate-check-draw,
+  .skeleton-handoff {
     animation: none !important;
   }
-  .card-interactive {
+  .card-interactive,
+  .arrow-relay-primary,
+  .arrow-relay-secondary,
+  .letter-roll-char,
+  .btn-square-fill::before,
+  .btn-trace-outline::after,
+  .pen-underline::after,
+  .bracket-l,
+  .bracket-r {
     transition: none !important;
   }
   .card-interactive:hover,
