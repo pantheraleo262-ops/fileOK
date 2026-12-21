@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore, Suspense } from "react";
+import React, { useState, useSyncExternalStore, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
@@ -130,6 +130,30 @@ function HomeContent() {
       role: "CLERK" | "REGISTRAR" | "ADMIN";
     };
   } | null>(null);
+
+  // Restore server-verified HttpOnly session if staff already signed in via /login
+  useEffect(() => {
+    let active = true;
+    fetch("/api/institution/auth", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data?.authenticated ? data.session : null;
+      })
+      .then((session) => {
+        if (!active || !session) return;
+        setAuthorizedInstitution({
+          code: session.universityCode,
+          accessCode: "session-cookie",
+          name: session.institutionName,
+          session,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const dismissOnboarding = () => {
     try {
@@ -559,20 +583,27 @@ function HomeContent() {
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>{accessCodeError}</span>
                     </p>
-                    {dbUnconfiguredForPortal && mode === "DEMO" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsInstitutionFlipped(false);
-                          setCurrentAction("institution");
-                        }}
-                        className="text-[11px] font-semibold text-indigo-700 underline cursor-pointer"
-                      >
-                        Open Isolated Local Demo Portal →
-                      </button>
+                    {dbUnconfiguredForPortal && (
+                      <p className="text-[11px] text-red-600">
+                        Administrative controls remain locked until server
+                        database credentials are configured. Evaluators can test{" "}
+                        <Link href="/solutions" className="underline font-semibold">
+                          Enterprise Solutions &amp; Public Verifier
+                        </Link>
+                        .
+                      </p>
                     )}
                   </div>
                 )}
+                <div className="pt-1 flex items-center justify-between text-[11px] text-[#64748B]">
+                  <span>Need the full sign-in portal?</span>
+                  <Link
+                    href="/login"
+                    className="font-semibold text-indigo-600 hover:underline"
+                  >
+                    Open /login →
+                  </Link>
+                </div>
               </form>
             )}
           </LiftTiltCard>
@@ -702,6 +733,38 @@ function HomeContent() {
               <span className="bracket-r">]</span>
             </span>
           </Link>
+        </div>
+
+        {/* Commercial B2B Screening & Media Readiness Band */}
+        <div className="mt-6 rounded-2xl border border-[#E2E8F0] bg-white p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-xs">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+              <ShieldCheck className="w-4 h-4" />
+              <span>For Background Screening Teams, Universities &amp; Employers</span>
+            </div>
+            <h3 className="text-lg font-bold text-[#0F172A]">
+              Integrate Instant Credential Verification Into Your Hiring Workflow
+            </h3>
+            <p className="text-xs sm:text-sm text-[#64748B]">
+              Zero-login SHA-256 validation, Merkle inclusion proofs, and role-locked Two-Person Governance. Public demos never expose institutional admin controls.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link
+              href="/solutions"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold transition-colors"
+            >
+              <span>Enterprise Solutions &amp; Pilot</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/login"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-white text-[#0F172A] text-xs font-semibold transition-colors"
+            >
+              <Lock className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Authenticated Staff Login</span>
+            </Link>
+          </div>
         </div>
       </section>
 

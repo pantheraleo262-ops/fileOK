@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import Link from "next/link";
 import Papa from "papaparse";
 import {
   Building2,
@@ -97,8 +98,9 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   const [staffPassword, setStaffPassword] = useState(
     authorizedInstitution?.accessCode || ""
   );
+  const [institutionCodeInput, setInstitutionCodeInput] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(
-    Boolean(authorizedInstitution)
+    Boolean(authorizedInstitution?.session)
   );
   const [portalNotice, setPortalNotice] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -107,10 +109,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   const [localAesKeyNotice, setLocalAesKeyNotice] = useState<string | null>(
     null
   );
-  const [showAccessCodeDrawer, setShowAccessCodeDrawer] = useState(false);
-  const [accessCodeInput, setAccessCodeInput] = useState("");
-  const [accessCodeError, setAccessCodeError] = useState("");
-  const [isCheckingCode, setIsCheckingCode] = useState(false);
   const [activeTab, setActiveTab] = useState<
     "single" | "bulk" | "queue" | "manage"
   >("single");
@@ -248,6 +246,31 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   }, [authSession]);
 
   useEffect(() => {
+    if (authorizedInstitution?.session) return;
+    let active = true;
+    fetch("/api/institution/auth", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data?.authenticated
+          ? (data.session as AuthenticatedStaffSession)
+          : null;
+      })
+      .then((session) => {
+        if (!active || !session) return;
+        setAuthSession(session);
+        setSelectedUniCode(session.universityCode);
+        setStaffEmail(session.email);
+        setStaffRole(session.role === "CLERK" ? "CLERK" : "REGISTRAR");
+        setIsLoggedIn(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authorizedInstitution]);
+
+  useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
       if (active) {
@@ -263,9 +286,13 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
   const handleStaffLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    if (!staffEmail.trim() || !staffPassword.trim()) {
+    if (
+      !institutionCodeInput.trim() ||
+      !staffEmail.trim() ||
+      !staffPassword.trim()
+    ) {
       setAuthError(
-        "Enter your institution access code or passcode and staff email."
+        "Enter your institution access code, staff email, and staff password."
       );
       return;
     }
@@ -276,7 +303,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code: String(selectedUniCode),
+          code: institutionCodeInput.trim(),
           email: staffEmail.trim(),
           password: staffPassword,
         }),
@@ -290,6 +317,7 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
         return;
       }
       setAuthSession(data.session);
+      setSelectedUniCode(data.session.universityCode);
       setStaffRole(data.session.role === "CLERK" ? "CLERK" : "REGISTRAR");
       setIsLoggedIn(true);
     } catch {
@@ -308,19 +336,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
     setAuthSession(null);
     setIsLoggedIn(false);
     setStaffPassword("");
-  };
-
-  const handleDemoBypass = (uniCode: number) => {
-    if (mode !== "DEMO") {
-      setAuthError(
-        "Demo bypass is disabled in Testnet/Production mode. Authenticate with your server-issued staff account."
-      );
-      return;
-    }
-    setSelectedUniCode(uniCode);
-    setStaffPassword("isolated-demo-mode");
-    setAuthSession(null);
-    setIsLoggedIn(true);
   };
 
   const handleEncryptedIpfsUpload = async (file: File) => {
@@ -361,40 +376,6 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
       );
     } finally {
       setIsUploadingIpfs(false);
-    }
-  };
-
-  const handleAccessCodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!accessCodeInput.trim()) return;
-    setIsCheckingCode(true);
-    setAccessCodeError("");
-    try {
-      const res = await fetch("/api/institution/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: accessCodeInput.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.authorized) {
-        setAccessCodeError(
-          data.message ||
-            "That code doesn't match any institution — double-check with your admin"
-        );
-        return;
-      }
-      if (data.institution?.universityCode) {
-        const matched = getUniversityByCode(data.institution.universityCode);
-        setSelectedUniCode(matched ? matched.code : 1042);
-      }
-      setStaffPassword(accessCodeInput.trim());
-      setIsLoggedIn(true);
-      setShowAccessCodeDrawer(false);
-      setAccessCodeInput("");
-    } catch {
-      setAccessCodeError("Could not validate access code. Please try again.");
-    } finally {
-      setIsCheckingCode(false);
     }
   };
 
@@ -1032,8 +1013,8 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
         </p>
       </div>
 
-      {!isLoggedIn ? (
-        /* Access Gate */
+      {!isLoggedIn || !authSession ? (
+        /* Strict Server-Authenticated Staff Gate (zero unauthenticated admin bypass) */
         <div className="max-w-md mx-auto p-6 sm:p-8 rounded-2xl bg-white border border-[#E5E5E5] shadow-xs space-y-5">
           <div className="flex items-center gap-3 pb-4 border-b border-[#E5E5E5]">
             <div className="w-10 h-10 rounded-full bg-[#F2F2F2] flex items-center justify-center text-[#0F0F0F]">
@@ -1041,10 +1022,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-[#0F0F0F]">
-                University Staff Gate
+                Authenticated Institution Gate
               </h2>
               <p className="text-xs text-[#606060]">
-                Institutional Signer & AISHE Authentication
+                Server-Verified Clerk &amp; Registrar Access Only
               </p>
             </div>
           </div>
@@ -1052,19 +1033,15 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
           <form onSubmit={handleStaffLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#0F0F0F] mb-1">
-                Select Your Institution
+                Institution Access Code
               </label>
-              <select
-                value={selectedUniCode}
-                onChange={(e) => setSelectedUniCode(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm outline-none transition-all"
-              >
-                {SUPPORTED_UNIVERSITIES.map((uni) => (
-                  <option key={uni.code} value={uni.code}>
-                    {uni.code} — {uni.name} ({uni.shortName})
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                value={institutionCodeInput}
+                onChange={(e) => setInstitutionCodeInput(e.target.value)}
+                placeholder="Issued by your institution admin"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8F9FA] border border-[#CCCCCC] focus:border-[#065FD4] focus:bg-white text-[#0F0F0F] text-base md:text-sm font-mono outline-none transition-all placeholder:text-[#909090]"
+              />
             </div>
 
             <div>
@@ -1102,110 +1079,36 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
             <button
               type="submit"
               disabled={isAuthenticating}
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all shadow-xs disabled:opacity-50"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#0F0F0F] hover:bg-[#272727] active:scale-95 text-white text-sm font-semibold transition-all shadow-xs disabled:opacity-50 cursor-pointer"
             >
               <span>{isAuthenticating ? "Authenticating..." : "Sign In to Institution"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowAccessCodeDrawer(true)}
-              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200 text-sm font-semibold transition-all cursor-pointer"
+            <Link
+              href="/login"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-sm font-semibold transition-all"
             >
               <Lock className="w-4 h-4" />
-              <span>Enter Institution Access Code</span>
-            </button>
+              <span>Open Full /login Page</span>
+            </Link>
           </form>
 
-          <BottomSheet
-            open={showAccessCodeDrawer}
-            onClose={() => setShowAccessCodeDrawer(false)}
-            title="Institution Access Code"
-          >
-            <form onSubmit={handleAccessCodeSubmit} className="space-y-4">
-              <p className="text-xs text-[#64748B]">
-                Enter your institution code (e.g.{" "}
-                <span className="font-mono font-semibold text-[#0F172A]">UIET-KUK-2026</span>,{" "}
-                <span className="font-mono font-semibold text-[#0F172A]">ACME-HR-8841</span>, or{" "}
-                <span className="font-mono font-semibold text-[#0F172A]">GDGC-DEMO-01</span>).
-              </p>
-              <input
-                type="text"
-                value={accessCodeInput}
-                onChange={(e) => setAccessCodeInput(e.target.value)}
-                placeholder="e.g. UIET-KUK-2026"
-                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] focus:border-indigo-500 focus:bg-white text-[#0F172A] text-base md:text-sm font-mono outline-none"
-              />
-              {accessCodeError && (
-                <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5">
-                  {accessCodeError}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-1.5">
-                {["UIET-KUK-2026", "ACME-HR-8841", "GDGC-DEMO-01"].map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    onClick={() => setAccessCodeInput(sample)}
-                    className="min-h-[36px] px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-mono font-medium hover:bg-indigo-100 active:scale-95 transition-all"
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="submit"
-                disabled={isCheckingCode || !accessCodeInput.trim()}
-                className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-semibold transition-all disabled:opacity-50"
-              >
-                {isCheckingCode ? "Verifying Code..." : "Unlock Portal"}
-              </button>
-            </form>
-          </BottomSheet>
-
-          {/* Quick Demo Selector */}
-          <div className="pt-4 border-t border-[#E5E5E5] space-y-2">
-            <span className="text-[11px] font-semibold text-[#606060] uppercase tracking-wider block">
-              1-Click Demo University Logins:
-            </span>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoBypass(1042)}
-                className="flex items-center justify-between p-3 rounded-xl bg-[#F8F9FA] hover:bg-[#F2F2F2] border border-[#E5E5E5] text-left transition-colors"
-              >
-                <div>
-                  <span className="text-sm font-semibold text-[#0F0F0F]">
-                    1042 — Haryana State Tech Univ
-                  </span>
-                  <p className="text-xs text-[#606060]">
-                    AISHE C-1042 • Signer: 0x8920...765A
-                  </p>
-                </div>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E6F4EA] text-[#137333] font-medium">
-                  Select
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDemoBypass(2091)}
-                className="flex items-center justify-between p-3 rounded-xl bg-[#F8F9FA] hover:bg-[#F2F2F2] border border-[#E5E5E5] text-left transition-colors"
-              >
-                <div>
-                  <span className="text-sm font-semibold text-[#0F0F0F]">
-                    2091 — Delhi Tech University
-                  </span>
-                  <p className="text-xs text-[#606060]">
-                    AISHE U-0097 • Signer: 0x4B08...D2dB
-                  </p>
-                </div>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E6F4EA] text-[#137333] font-medium">
-                  Select
-                </span>
-              </button>
-            </div>
+          <div className="pt-4 border-t border-[#E5E5E5] text-xs text-[#606060] space-y-2">
+            <p className="font-semibold text-[#0F0F0F]">
+              Public Evaluators &amp; Recruiters
+            </p>
+            <p>
+              To protect institutional integrity, issuance and revocation controls are never unlocked without server credentials. Explore{" "}
+              <Link href="/solutions" className="text-indigo-600 font-semibold underline">
+                Enterprise Solutions
+              </Link>{" "}
+              or{" "}
+              <Link href="/?action=verify" className="text-emerald-700 font-semibold underline">
+                Public Verify Portal
+              </Link>
+              .
+            </p>
           </div>
         </div>
       ) : (
@@ -1323,57 +1226,26 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
               </div>
             </div>
 
-            {/* Server-Locked Session Role vs Isolated Demo Role Switcher */}
-            {authSession ? (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div className="px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs text-indigo-800 font-semibold">
+            {/* Server-Locked Session Role */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-xs text-indigo-800 font-semibold">
+                {authSession.role === "CLERK" ? (
+                  <UserCheck className="w-3.5 h-3.5 text-amber-600" />
+                ) : (
+                  <Award className="w-3.5 h-3.5 text-indigo-600" />
+                )}
+                <span>
                   {authSession.email} • {authSession.role} (Server-Verified)
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="min-h-[36px] px-3 py-1.5 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-[#0F172A] cursor-pointer"
-                >
-                  Sign Out
-                </button>
+                </span>
               </div>
-            ) : (
-              <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F2] border border-[#E5E5E5] text-xs shrink-0 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStaffRole("CLERK");
-                    setClerkNotice(null);
-                    setRegistrarNotice(null);
-                  }}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 active:scale-95 ${
-                    staffRole === "CLERK"
-                      ? "bg-[#0F0F0F] text-white shadow-xs"
-                      : "text-[#606060] hover:text-[#0F0F0F] hover:bg-[#E5E5E5]"
-                  }`}
-                >
-                  <UserCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Exam Clerk (Demo)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStaffRole("REGISTRAR");
-                    setClerkNotice(null);
-                    setRegistrarNotice(null);
-                  }}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 active:scale-95 ${
-                    staffRole === "REGISTRAR"
-                      ? "bg-[#065FD4] text-white shadow-xs"
-                      : "text-[#606060] hover:text-[#0F0F0F] hover:bg-[#E5E5E5]"
-                  }`}
-                >
-                  <Award className="w-3.5 h-3.5 text-white" />
-                  <span>Registrar (Demo)</span>
-                </button>
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="min-h-[36px] px-3 py-1.5 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] text-xs font-semibold text-[#0F172A] cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
           </div>
 
           {/* Feedback Banners */}
@@ -1385,13 +1257,10 @@ export const UniversityPortal: React.FC<UniversityPortalProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setStaffRole("REGISTRAR");
-                  setActiveTab("queue");
-                }}
+                onClick={() => setActiveTab("queue")}
                 className="underline font-bold hover:text-[#0F0F0F] ml-3 shrink-0"
               >
-                Switch to Registrar & View Queue →
+                View Pending Queue →
               </button>
             </div>
           )}

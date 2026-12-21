@@ -62,10 +62,24 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Restrained Desktop Actions (>= 768px only) */}
           <div className="hidden md:flex items-center gap-2.5 shrink-0">
             <Link
+              href="/solutions"
+              className="px-3.5 py-1.5 rounded-full text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors group"
+            >
+              <span className="pen-underline">Solutions</span>
+            </Link>
+
+            <Link
               href="/how-it-works"
               className="px-3.5 py-1.5 rounded-full text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors group"
             >
               <span className="pen-underline">How It Works</span>
+            </Link>
+
+            <Link
+              href="/login"
+              className="px-3.5 py-1.5 rounded-full text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors"
+            >
+              Staff Login
             </Link>
 
             {onToggleGuide ? (
