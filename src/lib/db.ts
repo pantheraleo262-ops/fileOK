@@ -271,7 +271,9 @@ class SupabasePostgrestAdapter implements PersistentDbAdapter {
   ): Promise<T> {
     const headers = new Headers(init?.headers);
     headers.set("apikey", this.serviceKey);
-    headers.set("Authorization", `Bearer ${this.serviceKey}`);
+    if (!this.serviceKey.startsWith("sb_")) {
+      headers.set("Authorization", `Bearer ${this.serviceKey}`);
+    }
     headers.set("Content-Type", "application/json");
     if (init?.prefer) {
       headers.set("Prefer", init.prefer);

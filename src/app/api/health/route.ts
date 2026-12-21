@@ -28,13 +28,17 @@ export async function GET() {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3500);
       try {
+        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+        const dbHeaders: Record<string, string> = {
+          apikey: serviceKey,
+        };
+        if (!serviceKey.startsWith("sb_")) {
+          dbHeaders.Authorization = `Bearer ${serviceKey}`;
+        }
         const res = await fetch(
           `${process.env.SUPABASE_URL!.replace(/\/$/, "")}/rest/v1/institutions?select=id&limit=1`,
           {
-            headers: {
-              apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!,
-              Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY!}`,
-            },
+            headers: dbHeaders,
             signal: controller.signal,
             cache: "no-store",
           }
